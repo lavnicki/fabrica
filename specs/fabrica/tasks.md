@@ -112,7 +112,8 @@
   - do not touch: qualquer outro arquivo
   - done when: nenhum comando do runbook deixa de ser verificado; o dono executa os passos 1–5 numa tarefa real do app e confirma — test: revisão do dono (anotar em `LEARNINGS.md`)
 
-- [ ] **F-T9 GitHub: repositórios, acesso às actions, proteção e release** — covers [FR1, FR7, F-ADR-07] — tier: human (dono + sessão principal)
+- [x] **F-T9 GitHub: repositórios, acesso às actions, proteção e release** — covers [FR1, FR7, F-ADR-07] — tier: human (dono + sessão principal)
+  - *feito em 2026-12-13: repositórios privados criados; acesso às actions = `user`; labels criados; tags v0.1.0…v0.1.3. Sem proteção de branch/auto-merge/environment (GitHub Free, FQ7): gates brandos. O PR de teste (app-financas#2) baixou as actions da fábrica privada; G3 bloqueou sem review, com review do próprio construtor e com CHANGES_REQUESTED, e liberou com aprovação do Codex. O teste achou 3 bugs da fábrica (YAML, data × commit, CRLF), corrigidos em v0.1.1–v0.1.3.*
   - passos:
     1. Criar os repositórios **privados** `fabrica` e `app-financas` e fazer o push dos dois. **O push inicial vai direto para a `main`, antes de ligar a proteção** (passo 3): o commit inicial da fábrica tem ~2.300 linhas e seria barrado pelo G4. A partir daí, tudo entra por PR.
     2. Em `fabrica`: *Settings → Actions → General → Access* → "Accessible from repositories owned by the user". Criar a tag `v0.1.0` depois de F-T1…F-T8.
@@ -120,7 +121,8 @@
        Em `app-financas`: proteção da `main` (PR obrigatório; checks `quality`, `size` e `review` obrigatórios; sem push direto nem force-push); environment `prod` com o dono como revisor obrigatório, só na `main`; habilitar *Allow auto-merge* (usado só no nível 2); labels do runbook.
   - done when: em `app-financas`, um PR de teste que usa `pr-size@v0.1.0` e `review-gate@v0.1.0` **consegue baixar as actions da fábrica privada**; sem `REVIEW: APPROVED` o PR fica bloqueado e, com aprovação válida, fica liberado — test: PR de teste (resultado anotado em `app-financas/.fabrica/levels.md`)
 
-- [ ] **F-T10 Adoção pelo `app-financas` (camada fina)** — covers [FR5, F-ADR-07] — tier: light — (depends on F-T8; repositório: **app-financas**) — [deve ser a 1ª tarefa no app, antes de A-T1]
+- [x] **F-T10 Adoção pelo `app-financas` (camada fina)** — covers [FR5, F-ADR-07] — tier: light — (depends on F-T8; repositório: **app-financas**) — [deve ser a 1ª tarefa no app, antes de A-T1]
+  - *feito em 2026-12-13 (app-financas#2, fábrica v0.1.3): 1ª tarefa com revisor Codex via Orca, 3 ciclos. `.gitignore` com `.review/` e `.gitattributes` entraram no commit inicial.*
   - files (em `D:\projects\app-financas`): criar `AGENTS.md`, `CLAUDE.md`, `.claude/settings.json`, `.codex/config.toml`, `.github/PULL_REQUEST_TEMPLATE.md`, `.github/ISSUE_TEMPLATE/task.md`, `.github/workflows/pr-gates.yml`, `.fabrica/levels.md`, `.fabrica/version`
   - inputs/outputs:
     - Copiar de `D:\projects\fabrica\templates\` na tag mais recente (na execução: `v0.1.2`, que corrige o YAML da action `pr-size` e o G3 por commit): `claude-settings.json` → `.claude/settings.json`; `codex-config.toml` → `.codex/config.toml`; os templates de PR/issue; `pr-gates.yml` (substituindo `<OWNER>` pelo dono do GitHub e `<TAG>` pela tag); `levels.md` → `.fabrica/levels.md`.

@@ -123,13 +123,13 @@
 - [ ] **F-T10 Adoção pelo `app-financas` (camada fina)** — covers [FR5, F-ADR-07] — tier: light — (depends on F-T8; repositório: **app-financas**) — [deve ser a 1ª tarefa no app, antes de A-T1]
   - files (em `D:\projects\app-financas`): criar `AGENTS.md`, `CLAUDE.md`, `.claude/settings.json`, `.codex/config.toml`, `.github/PULL_REQUEST_TEMPLATE.md`, `.github/ISSUE_TEMPLATE/task.md`, `.github/workflows/pr-gates.yml`, `.fabrica/levels.md`, `.fabrica/version`
   - inputs/outputs:
-    - Copiar de `D:\projects\fabrica\templates\` na tag `v0.1.0`: `claude-settings.json` → `.claude/settings.json`; `codex-config.toml` → `.codex/config.toml`; os templates de PR/issue; `pr-gates.yml` (substituindo `<OWNER>` pelo dono do GitHub e `<TAG>` por `v0.1.0`); `levels.md` → `.fabrica/levels.md`.
-    - `.fabrica/version`: `v0.1.0`.
+    - Copiar de `D:\projects\fabrica\templates\` na tag mais recente (na execução: `v0.1.2`, que corrige o YAML da action `pr-size` e o G3 por commit): `claude-settings.json` → `.claude/settings.json`; `codex-config.toml` → `.codex/config.toml`; os templates de PR/issue; `pr-gates.yml` (substituindo `<OWNER>` pelo dono do GitHub e `<TAG>` pela tag); `levels.md` → `.fabrica/levels.md`.
+    - `.fabrica/version`: a mesma tag.
     - `AGENTS.md` do produto = conteúdo de `templates/AGENTS.base.md` + a seção **Regras do produto**: (a) todo acesso ao banco passa por `finapp.db` e `user_session` (ADR-02); (b) nunca desligar RLS nem testes de isolamento; (c) só `providers/pluggy.py` fala com a Pluggy e só `notify/resend.py` envia e-mail; (d) `rules/` é pura, sem I/O. Mais o **Mapa de código** (copiar a tabela "Componentes" de `specs/app-financas/design.md`) e **Comandos** (`python scripts/check.py`, `finapp migrate`, `finapp dev`).
     - `CLAUDE.md`: `@AGENTS.md`.
   - follow: F-ADR-01, F-ADR-07; `specs/app-financas/design.md`
   - do not touch: `specs/`, `src/`
-  - done when: os arquivos existem; `.fabrica/version` = `v0.1.0`; `pr-gates.yml` sem marcadores `<OWNER>`/`<TAG>` — test: `grep -L "<OWNER>\|<TAG>" .github/workflows/pr-gates.yml && test -f .fabrica/levels.md`
+  - done when: os arquivos existem; `.fabrica/version` = tag usada, igual às duas referências `@<tag>` do `pr-gates.yml`; `pr-gates.yml` sem marcadores `<OWNER>`/`<TAG>` — test: `V=$(cat .fabrica/version) && ! grep -q "<OWNER>\|<TAG>" .github/workflows/pr-gates.yml && test "$(grep -c "@$V\$" .github/workflows/pr-gates.yml)" = 2 && test -f .fabrica/levels.md` *(teste reforçado no ciclo 1 do review do Codex, app-financas#2)*
 
 - [x] **F-T11 `collect-learnings`** — covers [FR9] — tier: standard — (depends on F-T6) — pode esperar os primeiros PRs do app
   - files: criar `src/fabrica_tools/collect_learnings.py`, `tests/test_collect_learnings.py`

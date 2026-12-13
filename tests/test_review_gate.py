@@ -22,7 +22,7 @@ from fabrica_tools.review_gate import (
 T0 = datetime(2026, 12, 13, 10, 0, tzinfo=UTC)
 LATER = T0 + timedelta(hours=1)
 LATEST = T0 + timedelta(hours=2)
-HEAD = "abc1234def"
+HEAD = "sha-do-head-atual"
 BUILDER_BODY = "Descrição\nBuilder: claude/sonnet-5\n"
 
 
@@ -48,8 +48,8 @@ def test_approved_valid() -> None:
 
 
 def test_approval_on_older_commit_not_counted() -> None:
-    result = evaluate(BUILDER_BODY, [review(sha="0ld0ld0")], HEAD)
-    assert result == GateResult(False, "nenhum REVIEW no commit atual do PR (abc1234)")
+    result = evaluate(BUILDER_BODY, [review(sha="sha-antigo")], HEAD)
+    assert result == GateResult(False, "nenhum REVIEW no commit atual do PR (sha-do-)")
 
 
 def test_loose_comment_without_commit_not_counted() -> None:
@@ -62,7 +62,7 @@ def test_review_dated_before_commit_still_counts_if_on_head() -> None:
 
 
 def test_old_changes_requested_on_previous_commit_is_ignored() -> None:
-    comments = [review("CHANGES_REQUESTED", at=LATEST, sha="0ld0ld0"), review()]
+    comments = [review("CHANGES_REQUESTED", at=LATEST, sha="sha-antigo"), review()]
     assert evaluate(BUILDER_BODY, comments, HEAD).ok
 
 

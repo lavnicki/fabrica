@@ -257,3 +257,19 @@ def test_run_gh_failure(capsys: pytest.CaptureFixture[str]) -> None:
     out = capsys.readouterr()
     assert out.err == "review-gate: falha ao consultar o GitHub\n"
     assert "segredo" not in out.out + out.err
+
+
+def test_crlf_review_is_recognized() -> None:
+    # Achado real (app-financas#2): o Codex no Windows gravou o parecer com CRLF.
+    body = "REVIEW: APPROVED\r\nReviewer: codex/gpt-5\r\nCycle: 2\r\nFindings:\r\n"
+    assert parse_status(body) == "APPROVED"
+    assert parse_identity(body, "Reviewer") == Identity("codex", "gpt-5")
+    comments = [
+        review("CHANGES_REQUESTED"),
+        Comment("octo-dono", LATEST, body, HEAD),
+    ]
+    assert evaluate("Builder: claude/sonnet-5\r\n", comments, HEAD).ok
+
+
+def test_bare_cr_line_endings() -> None:
+    assert parse_status("x\rREVIEW: CHANGES_REQUESTED\r") == "CHANGES_REQUESTED"

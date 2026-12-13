@@ -8,6 +8,7 @@ Agentes nos repositórios dos produtos **não escrevem aqui**. As linhas são pr
 |---|---|---|---|---|---|---|---|---|---|
 | 2026-12-13 | fabrica | F-T5 | standard | claude/claude-sonnet-5-5 | claude/claude-opus-5-5 (sessão principal) | actions/pr-size/action.yml:5 — YAML inválido (`ex.: origin/main` sem aspas); o revisor não validou o YAML e o erro só apareceu quando o app usou a action | blocker | gate | teste `tests/test_yaml_files.py` valida todo YAML versionado (v0.1.1) |
 | 2026-12-13 | fabrica | F-T6 | standard | claude/claude-sonnet-5-5 | claude/claude-opus-5-5 (sessão principal) | src/fabrica_tools/review_gate.py — G3 comparava a data do review com a data do commit, que vem do relógio da máquina de quem comitou; com o relógio 2 min adiantado, um review válido sumia (e um review velho poderia valer) | major | dono | o review só vale se `commit_id` == `head.sha` do PR; comentário solto não conta mais (v0.1.2) |
+| 2026-12-13 | fabrica | F-T6 | standard | claude/claude-sonnet-5-5 | claude/claude-opus-5-5 (sessão principal) | src/fabrica_tools/review_gate.py — parecer com CRLF (Codex no Windows) não era reconhecido: `REVIEW: APPROVED\r` não casava com `[ \t]*$`, e o gate ficava no CHANGES_REQUESTED anterior | major | dono | normaliza CRLF/CR antes de ler `REVIEW:`/`Builder:`/`Reviewer:`; testes com CRLF (v0.1.3) |
 
 ## Como ler
 

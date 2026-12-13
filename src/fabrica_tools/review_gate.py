@@ -55,10 +55,15 @@ class Identity:
 _STATUS = re.compile(r"^[ \t]*REVIEW:[ \t]*(APPROVED|CHANGES_REQUESTED)[ \t]*$", re.I | re.M)
 
 
+def _lf(text: str) -> str:
+    """Normaliza quebras de linha: pareceres escritos no Windows chegam com CRLF."""
+    return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
 def parse_identity(text: str, key: Literal["Builder", "Reviewer"]) -> Identity | None:
     """Lê a linha `<key>: <executor>/<modelo>`; placeholders `<...>` não valem."""
     pattern = re.compile(rf"^[ \t]*{key}:[ \t]*(\S+?)/(\S+)[ \t]*$", re.I | re.M)
-    for match in pattern.finditer(text):
+    for match in pattern.finditer(_lf(text)):
         executor, model = match.group(1), match.group(2)
         if not any(char in executor + model for char in "<>"):
             return Identity(executor, model)
@@ -67,7 +72,7 @@ def parse_identity(text: str, key: Literal["Builder", "Reviewer"]) -> Identity |
 
 def parse_status(body: str) -> Status | None:
     """Lê a linha `REVIEW: APPROVED` ou `REVIEW: CHANGES_REQUESTED`."""
-    match = _STATUS.search(body)
+    match = _STATUS.search(_lf(body))
     if match is None:
         return None
     return "APPROVED" if match.group(1).upper() == "APPROVED" else "CHANGES_REQUESTED"

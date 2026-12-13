@@ -180,7 +180,7 @@ Tudo dentro das assinaturas (Claude, ChatGPT) e do free tier do GitHub Actions (
 
 ### F-ADR-02: Review registrado como review do PR, em formato fixo, e verificado por gate
 - **Contexto:** o nível 2 precisa provar que houve review independente, sem depender da ferramenta.
-- **Decisão:** o marcador `REVIEW:` + `Reviewer:` no PR, conferido por `review_gate.py` (G3). O parecer é publicado como **review do PR** e o workflow escuta `pull_request_review`: um check disparado por `issue_comment` roda no contexto da branch padrão e não aparece no PR (revisado em 2026-12-13, F-T7).
+- **Decisão:** o marcador `REVIEW:` + `Reviewer:` no PR, conferido por `review_gate.py` (G3). O parecer é publicado como **review do PR** e o workflow escuta `pull_request_review`: um check disparado por `issue_comment` roda no contexto da branch padrão e não aparece no PR (revisado em 2026-12-13, F-T7). O review só vale se foi feito no commit atual do PR (`commit_id` do review == `head.sha`), e não por comparação de datas: a data do commit vem do relógio local de quem comitou (revisado em 2026-12-13, v0.1.2).
 - **Consequências:** o marcador é autodeclarado. Isso é aceitável numa fábrica de um dono só, e o histórico fica auditável no PR.
 
 ### F-ADR-03: Orquestração no Orca, disparada pelo dono até o nível 1

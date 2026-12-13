@@ -22,6 +22,7 @@ from fabrica_tools.review_gate import (
 T0 = datetime(2026, 12, 13, 10, 0, tzinfo=UTC)
 LATER = T0 + timedelta(hours=1)
 LATEST = T0 + timedelta(hours=2)
+HEAD = "sha-do-head-atual"
 BUILDER_BODY = "Descrição\nBuilder: claude/sonnet-5\n"
 
 
@@ -30,6 +31,7 @@ def review(
     reviewer: str | None = "codex/gpt-5",
     extra: str = "",
     at: datetime = LATER,
+    sha: str | None = HEAD,
 ) -> Comment:
     lines = [f"REVIEW: {status}"]
     if reviewer is not None:
@@ -37,55 +39,67 @@ def review(
     lines.append("Cycle: 1")
     if extra:
         lines.append(extra)
-    return Comment("octo-dono", at, "\n".join(lines))
+    return Comment("octo-dono", at, "\n".join(lines), sha)
 
 
 def test_approved_valid() -> None:
-    result = evaluate(BUILDER_BODY, [review()], T0)
+    result = evaluate(BUILDER_BODY, [review()], HEAD)
     assert result == GateResult(True, "review cruzado válido: codex/gpt-5 != claude/sonnet-5")
 
 
-def test_approval_before_last_commit() -> None:
-    result = evaluate(BUILDER_BODY, [review(at=T0 - timedelta(minutes=1))], T0)
-    assert result == GateResult(False, "nenhum REVIEW depois do último commit")
+def test_approval_on_older_commit_not_counted() -> None:
+    result = evaluate(BUILDER_BODY, [review(sha="sha-antigo")], HEAD)
+    assert result == GateResult(False, "nenhum REVIEW no commit atual do PR (sha-do-)")
 
 
-def test_review_exactly_at_last_commit_not_counted() -> None:
-    assert not evaluate(BUILDER_BODY, [review(at=T0)], T0).ok
+def test_loose_comment_without_commit_not_counted() -> None:
+    assert not evaluate(BUILDER_BODY, [review(sha=None)], HEAD).ok
+
+
+def test_review_dated_before_commit_still_counts_if_on_head() -> None:
+    # Relógio de quem comitou adiantado: a data não decide, o commit sim.
+    assert evaluate(BUILDER_BODY, [review(at=T0 - timedelta(hours=5))], HEAD).ok
+
+
+def test_old_changes_requested_on_previous_commit_is_ignored() -> None:
+    comments = [review("CHANGES_REQUESTED", at=LATEST, sha="sha-antigo"), review()]
+    assert evaluate(BUILDER_BODY, comments, HEAD).ok
 
 
 def test_same_executor_and_model() -> None:
-    result = evaluate(BUILDER_BODY, [review(reviewer="claude/sonnet-5")], T0)
+    result = evaluate(BUILDER_BODY, [review(reviewer="claude/sonnet-5")], HEAD)
     assert result == GateResult(False, "revisor igual ao construtor (F-ADR-02)")
 
 
 def test_case_insensitive_equality() -> None:
-    assert not evaluate(BUILDER_BODY, [review(reviewer="CLAUDE/Sonnet-5")], T0).ok
+    assert not evaluate(BUILDER_BODY, [review(reviewer="CLAUDE/Sonnet-5")], HEAD).ok
 
 
 def test_different_model_same_executor_ok() -> None:
-    assert evaluate(BUILDER_BODY, [review(reviewer="claude/opus-5")], T0).ok
+    assert evaluate(BUILDER_BODY, [review(reviewer="claude/opus-5")], HEAD).ok
 
 
 def test_different_executor_same_model_ok() -> None:
-    assert evaluate(BUILDER_BODY, [review(reviewer="codex/sonnet-5")], T0).ok
+    assert evaluate(BUILDER_BODY, [review(reviewer="codex/sonnet-5")], HEAD).ok
 
 
 def test_blocker_present() -> None:
-    result = evaluate(BUILDER_BODY, [review(extra="- [Blocker] a.py:1 — x — y")], T0)
+    result = evaluate(BUILDER_BODY, [review(extra="- [Blocker] a.py:1 — x — y")], HEAD)
     assert result == GateResult(False, "review aprovado com [blocker] aberto")
 
 
 def test_marker_absent() -> None:
-    comment = Comment("octo-dono", LATER, "Reviewer: codex/gpt-5\nlooks good")
-    assert evaluate(BUILDER_BODY, [comment], T0).reason == "nenhum REVIEW depois do último commit"
-    assert evaluate(BUILDER_BODY, [], T0).ok is False
+    comment = Comment("octo-dono", LATER, "Reviewer: codex/gpt-5\nlooks good", HEAD)
+    assert evaluate(BUILDER_BODY, [comment], HEAD).reason.startswith("nenhum REVIEW")
+    assert evaluate(BUILDER_BODY, [], HEAD).ok is False
 
 
 def test_template_line_is_not_a_status() -> None:
     assert parse_status("REVIEW: APPROVED | CHANGES_REQUESTED") is None
-    comment = Comment("octo-dono", LATER, "REVIEW: APPROVED | CHANGES_REQUESTED\nReviewer: a/b")
-    assert not evaluate(BUILDER_BODY, [comment], T0).ok
+    comment = Comment(
+        "octo-dono", LATER, "REVIEW: APPROVED | CHANGES_REQUESTED\nReviewer: a/b", HEAD
+    )
+    assert not evaluate(BUILDER_BODY, [comment], HEAD).ok
 
 
 def test_parse_status_variants() -> None:
@@ -103,89 +117,80 @@ def test_parse_identity_variants() -> None:
 
 
 def test_placeholder_builder_rejected() -> None:
-    result = evaluate("Builder: <executor>/<modelo>", [review()], T0)
+    result = evaluate("Builder: <executor>/<modelo>", [review()], HEAD)
     assert result == GateResult(False, "PR sem 'Builder: <executor>/<modelo>' válido")
 
 
 def test_reviewer_missing() -> None:
-    result = evaluate(BUILDER_BODY, [review(reviewer=None)], T0)
+    result = evaluate(BUILDER_BODY, [review(reviewer=None)], HEAD)
     assert result == GateResult(False, "review sem 'Reviewer: <executor>/<modelo>' válido")
 
 
 def test_later_changes_requested_fails() -> None:
     comments = [review(), review("CHANGES_REQUESTED", at=LATEST)]
-    result = evaluate(BUILDER_BODY, comments, T0)
+    result = evaluate(BUILDER_BODY, comments, HEAD)
     assert result == GateResult(False, "o review mais recente pede mudanças")
 
 
 def test_later_approval_after_changes_requested_ok() -> None:
     comments = [review("CHANGES_REQUESTED"), review(at=LATEST)]
-    assert evaluate(BUILDER_BODY, comments, T0).ok
+    assert evaluate(BUILDER_BODY, comments, HEAD).ok
 
 
 def test_latest_by_date_regardless_of_list_order() -> None:
     comments = [review("CHANGES_REQUESTED", at=LATEST), review()]
-    assert not evaluate(BUILDER_BODY, comments, T0).ok
+    assert not evaluate(BUILDER_BODY, comments, HEAD).ok
 
 
 def test_tie_later_in_list_wins() -> None:
-    assert not evaluate(BUILDER_BODY, [review(), review("CHANGES_REQUESTED")], T0).ok
-    assert evaluate(BUILDER_BODY, [review("CHANGES_REQUESTED"), review()], T0).ok
+    assert not evaluate(BUILDER_BODY, [review(), review("CHANGES_REQUESTED")], HEAD).ok
+    assert evaluate(BUILDER_BODY, [review("CHANGES_REQUESTED"), review()], HEAD).ok
 
 
 def test_blocker_only_in_older_review_is_ignored() -> None:
     comments = [review(extra="[blocker]"), review(at=LATEST)]
-    assert evaluate(BUILDER_BODY, comments, T0).ok
+    assert evaluate(BUILDER_BODY, comments, HEAD).ok
 
 
 # --- gh ---------------------------------------------------------------------
 
 
 def fake_runner(body: str | None = "Builder: claude/sonnet-5") -> review_gate.GhRunner:
-    issue_comments = [
-        [
-            {
-                "user": {"login": "octo-dono"},
-                "created_at": "2026-12-13T11:00:00Z",
-                "body": "REVIEW: APPROVED\nReviewer: codex/gpt-5",
-            }
-        ],
-        [{"user": {"login": "octo-dono"}, "created_at": "2026-12-13T11:30:00Z", "body": None}],
-    ]
+    user = {"login": "octo-dono"}
     reviews = [
         [
-            {"user": {"login": "octo-dono"}, "submitted_at": "2026-12-13T12:00:00Z", "body": "ok"},
-            {"user": {"login": "octo-dono"}, "submitted_at": "2026-12-13T12:10:00Z", "body": ""},
-            {"user": {"login": "octo-dono"}, "submitted_at": None, "body": "pendente"},
-        ]
-    ]
-    commits = [
-        [{"commit": {"committer": {"date": "2026-12-13T09:00:00Z"}}}],
-        [{"commit": {"committer": {"date": "2026-12-13T10:00:00Z"}}}],
+            {
+                "user": user,
+                "submitted_at": "2026-12-13T11:00:00Z",
+                "body": "REVIEW: APPROVED\nReviewer: codex/gpt-5",
+                "commit_id": HEAD,
+            },
+            {"user": user, "submitted_at": "2026-12-13T12:10:00Z", "body": "", "commit_id": HEAD},
+        ],
+        [
+            {"user": user, "submitted_at": None, "body": "pendente", "commit_id": HEAD},
+            {"user": user, "submitted_at": "2026-12-13T12:00:00Z", "body": "ok"},
+        ],
     ]
 
     def runner(args: list[str]) -> str:
         path = args[-1]
         if path.endswith("/pulls/7"):
-            return json.dumps({"body": body})
+            return json.dumps({"body": body, "head": {"sha": HEAD}})
         assert args[:3] == ["api", "--paginate", "--slurp"]
-        if path.endswith("/issues/7/comments"):
-            return json.dumps(issue_comments)
-        if path.endswith("/pulls/7/reviews"):
-            return json.dumps(reviews)
-        assert path.endswith("/pulls/7/commits")
-        return json.dumps(commits)
+        assert path.endswith("/pulls/7/reviews")
+        return json.dumps(reviews)
 
     return runner
 
 
 def test_fetch_with_fake_runner() -> None:
-    pr_body, comments, last_commit_at = fetch("octo/repo", 7, fake_runner())
+    pr_body, comments, head_sha = fetch("octo/repo", 7, fake_runner())
     assert pr_body == "Builder: claude/sonnet-5"
-    assert last_commit_at == T0
-    assert [c.created_at.hour for c in comments] == [11, 11, 12]
-    assert comments[1].body == ""
-    assert comments[2].body == "ok"
+    assert head_sha == HEAD
+    assert [c.created_at.hour for c in comments] == [11, 12]
+    assert [c.commit_id for c in comments] == [HEAD, None]
+    assert comments[1].body == "ok"
     assert all(c.created_at.tzinfo is not None for c in comments)
 
 
@@ -196,9 +201,9 @@ def test_fetch_null_body_and_naive_timestamp() -> None:
 
 def test_review_body_counts_as_review() -> None:
     comments = [
-        Comment("octo-dono", LATER, "REVIEW: APPROVED\nReviewer: codex/gpt-5"),
+        Comment("octo-dono", LATER, "REVIEW: APPROVED\nReviewer: codex/gpt-5", HEAD),
     ]
-    assert evaluate(BUILDER_BODY, comments, T0).ok
+    assert evaluate(BUILDER_BODY, comments, HEAD).ok
 
 
 def test_default_runner(monkeypatch: pytest.MonkeyPatch) -> None:

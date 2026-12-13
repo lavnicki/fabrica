@@ -2,7 +2,7 @@ name: PR size
 description: Falha se o PR passar do limite de linhas alteradas (gate G4, F-ADR-04). Exige actions/checkout com fetch-depth 0.
 inputs:
   base:
-    description: Ref base da comparação (ex.: origin/main).
+    description: "Ref base da comparação (ex.: origin/main)."
     required: true
   max:
     description: Máximo de linhas alteradas (adições + remoções).

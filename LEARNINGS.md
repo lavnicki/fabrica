@@ -6,6 +6,7 @@ Agentes nos repositórios dos produtos **não escrevem aqui**. As linhas são pr
 
 | Data | Projeto | Task | Tier | Builder | Reviewer | Achado | Severidade | Pego por | Ação |
 |---|---|---|---|---|---|---|---|---|---|
+| 2026-12-13 | fabrica | F-T5 | standard | claude/claude-sonnet-5-5 | claude/claude-opus-5-5 (sessão principal) | actions/pr-size/action.yml:5 — YAML inválido (`ex.: origin/main` sem aspas); o revisor não validou o YAML e o erro só apareceu quando o app usou a action | blocker | gate | teste `tests/test_yaml_files.py` valida todo YAML versionado (v0.1.1) |
 
 ## Como ler
 

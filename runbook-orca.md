@@ -62,6 +62,14 @@ Não verifiquei se o Codex herda a confiança do repositório principal para os 
 
 **Rede do Codex (decidido em 2026-12-13):** o template define `network_access = false` e assim fica. O Codex não roda `gh`: o diff vai no prompt, o revisor grava o parecer em `.review/pr-<n>.md` (a pasta `.review/` está no `.gitignore` do produto) e **quem lançou o revisor publica**. Motivo: o revisor lê código e diff, e sem rede não tem como mandar nada para fora.
 
+### C2. Permissão dos agentes no Orca (BLOQUEANTE)
+
+Encontrado em 2026-12-13, no primeiro review real (lavnicki/app-financas#2): o Orca lança o Codex com **`permissions: YOLO mode`** (sem sandbox e sem aprovação), por cima do `.codex/config.toml` do projeto. A origem é a configuração do Orca `agentPermissionDefault = "full-access"` (com `agentPermissionOverrides` vazio; o chat nativo também está em `nativeChatPermissionMode = "full-access"`).
+
+Antes de qualquer tarefa com dado ou código que não seja seu: nas **Configurações do Orca → permissão dos agentes**, troque o padrão (ou crie um override para `codex` e `claude`) para um modo com sandbox/aprovação. Depois, lance o Codex e confira a linha `permissions:` no topo do terminal (`orca terminal read --terminal <handle>`): **não pode dizer `YOLO mode`**. Não há comando de CLI para essa configuração (não suportado).
+
+Observação: a conta do Codex é gerenciada pelo Orca, que usa um `CODEX_HOME` próprio (`%APPDATA%\orca\codex-accounts\<id>\home`). A confiança do passo C precisa estar no `config.toml` **dessa** pasta, não (só) no `~/.codex/config.toml`.
+
 ### D. Fixar a versão da fábrica
 
 `<produto>/.fabrica/version` guarda a tag da fábrica em uso (ex.: `v0.1.0`). Antes de **cada** tarefa, confirme que a pasta da fábrica está nessa tag:
@@ -107,7 +115,7 @@ TIER=$("$FABRICA" task-to-issue "$TASKS" "$ID" --dry-run \
   | python -c "import json,sys; a=json.load(sys.stdin); print([a[i+1] for i,x in enumerate(a) if x=='--label' and a[i+1].startswith('tier:')][0])")
 ```
 
-Limites a conhecer: o prompt vai como argumento da linha de comando (limite do Windows em torno de 32 mil caracteres; `builder.md` + tarefa cabem com folga). Não testei como o `orca.cmd` trata quebras de linha e aspas dentro de `--prompt`; no primeiro uso, lance com uma tarefa pequena e confira com `orca agent read` se o texto chegou inteiro.
+**Forma usada na prática (2026-12-13):** passar texto longo com quebras de linha e crases por `orca.cmd` é frágil. Grave o prompt completo em `<worktree>/.review/prompt-<id>.md` (pasta fora do git) e passe um `--prompt` curto, sem acentos: `"Leia o arquivo .review/prompt-<id>.md desta pasta e siga as instrucoes dele a risca."`. O diff vai em `.review/pr-<n>.diff` (`gh pr diff <n> > ...`). Assim funcionou no primeiro review do Codex.
 
 ## Nível 0: o dono revisa e faz o merge
 

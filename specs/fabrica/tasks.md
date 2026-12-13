@@ -1,0 +1,148 @@
+# Fábrica de software — Tasks (mínimo para os níveis 0–1)
+
+> Fase 4 do SDD. Cada tarefa precisa ser executável por um agente **sem acesso à conversa** que gerou as specs.
+> Antes de qualquer tarefa, leia `specs/fabrica/spec.md` e `specs/fabrica/design.md` (seções citadas na tarefa) e, depois de F-T2, o `AGENTS.md`.
+> Tiers: `light` (modelo barato), `standard` (médio), `strong` (sessão principal), `human` (o dono, com a sessão principal ao lado).
+> Repositório: **`fabrica`** (`D:\projects\fabrica`), salvo quando a tarefa disser `app-financas` (`D:\projects\app-financas`).
+> Ordem: F-T1 → (F-T2 ∥ F-T3 ∥ F-T4) → (F-T5 ∥ F-T6) → F-T7 → F-T8 → F-T9 → F-T10. F-T11 pode esperar o primeiro PR do app.
+
+- [x] **F-T1 Esqueleto do repositório `fabrica`** — covers [FR5, F-ADR-07] — tier: light
+  - files: criar `pyproject.toml`, `src/fabrica_tools/__init__.py`, `src/fabrica_tools/cli.py`, `tests/test_smoke.py`, `scripts/check.py`, `.gitignore`, `README.md`
+  - inputs/outputs:
+    - `pyproject.toml`: build hatchling; `name = "fabrica-tools"`; `requires-python = ">=3.12"`; sem dependências de runtime; extra `dev` = `pytest>=8.3`, `pytest-cov>=5.0`, `ruff>=0.7`, `mypy>=1.13`, `pre-commit>=4.0`, `detect-secrets>=1.5`; `[project.scripts] fabrica = "fabrica_tools.cli:main"`; `packages = ["src/fabrica_tools"]`.
+    - `cli.py`: `main(argv: list[str] | None = None) -> int` com `argparse` e subcomandos vazios registrados por nome: `pr-size`, `review-gate`, `scan-sensitive`, `task-to-issue`, `collect-learnings` (cada um devolve 2 com "não implementado" até a sua tarefa).
+    - ruff: `line-length = 100`, `target-version = "py312"`, `select = ["E","F","W","I","UP","B","SIM","RUF","S","PT"]`, `ignore = ["S101"]`, `"tests/**" = ["S"]`. mypy: `strict = true`, `mypy_path = "src"`, `packages = ["fabrica_tools"]`. pytest: `testpaths = ["tests"]`.
+    - `scripts/check.py`: roda, com o interpretador atual (`sys.executable -m ...`), `ruff check .`, `ruff format --check .`, `mypy` e `pytest --cov=fabrica_tools`, parando no primeiro que falhar. Substitui o `make`, que não existe no Windows do dono (decisão de 2026-12-13).
+    - `README.md`: o que é a fábrica (1 parágrafo), a estrutura do design (seção "Repositório `fabrica`") e como um produto adota (link para F-T10).
+  - follow: `specs/fabrica/design.md`, seção "Dois repositórios"
+  - do not touch: `specs/`
+  - done when: `pip install -e ".[dev]" && python scripts/check.py` passa — test: `python scripts/check.py`
+
+- [x] **F-T2 Papéis, checklist, executores, LEARNINGS e AGENTS base** — covers [FR3, FR4, FR5, FR9, FR11, F-ADR-01] — tier: standard — (depends on F-T1) — [parallel with F-T3, F-T4]
+  - files: criar `AGENTS.md`, `CLAUDE.md`, `roles/builder.md`, `roles/reviewer.md`, `checklists/review.md`, `executors.md`, `LEARNINGS.md`, `templates/AGENTS.base.md`, `templates/levels.md`
+  - inputs/outputs:
+    - `templates/AGENTS.base.md` (regras comuns a todo produto), começando com `<!-- fabrica: vX.Y.Z -->`: **Regras que você NUNCA quebra**: (1) nunca ler, criar, imprimir ou pedir segredos, `.env` real, credenciais ou dados reais de usuários; (2) não desligar nem afrouxar gates, testes de segurança/isolamento ou permissões; (3) não alterar testes de aceitação para passar: mude a spec antes; (4) logs nunca contêm dados pessoais nem financeiros; (5) só altere os arquivos listados na tarefa; se precisar de outro, pare e pergunte; (6) uma tarefa por PR, com `Task:`, `Builder:` e `Cycle:` preenchidos. **Fluxo SDD**: specs em `specs/<feature>/`, referência a `T-xx`/`R*` nos commits.
+    - `AGENTS.md` (da própria fábrica): o conteúdo de `templates/AGENTS.base.md` + o mapa deste repositório (estrutura do design) + `python scripts/check.py`.
+    - `CLAUDE.md`: `@AGENTS.md`.
+    - `roles/builder.md` e `roles/reviewer.md`: os passos de `specs/fabrica/design.md`, seção "Papéis e executores", com o formato fixo `REVIEW: APPROVED | CHANGES_REQUESTED` / `Reviewer:` / `Cycle:` / `Findings:` e severidades `[blocker|major|minor]`. O revisor não edita código.
+    - `checklists/review.md`: lista numerada: escopo de arquivos; teste que falharia sem o código; critério de pronto; regras do AGENTS; acesso a dados pelo caminho autorizado do produto; nada sensível em logs; sem segredo/dado real; nomes e tipos conforme a tarefa; PR ≤ 400 linhas.
+    - `executors.md`: a tabela de papéis × tiers do design.
+    - `LEARNINGS.md`: as colunas do design **mais** `Projeto` (logo após `Data`) e uma seção "Resumo por executor" vazia.
+    - `templates/levels.md`: "Nível atual: 0", tabela de histórico (data, de, para, motivo), "Concordâncias seguidas: 0".
+  - follow: F-ADR-01, F-ADR-07; design, seções "Papéis e executores", "Aprendizado", "Registro de nível"
+  - do not touch: `src/`, `tests/`, `actions/`
+  - done when: os arquivos existem com as seções acima — test: `grep -q "@AGENTS.md" CLAUDE.md && grep -q "REVIEW: APPROVED" roles/reviewer.md && grep -q "Projeto" LEARNINGS.md && python scripts/check.py`
+
+- [x] **F-T3 Templates de permissão e pre-commit** — covers [FNF1, FNF2, FNF3] — tier: strong — (depends on F-T1) — [parallel with F-T2, F-T4]
+  - files: criar `templates/claude-settings.json`, `templates/codex-config.toml`, `.claude/settings.json` (cópia do template, para a própria fábrica), `.pre-commit-config.yaml`, `.secrets.baseline`
+  - inputs/outputs:
+    - `templates/claude-settings.json` → `permissions.deny`: `Read(**/.env)`, `Read(**/.env.*)`, `Read(**/*secret*)`, `Read(**/*.pem)`, `Read(~/.config/gcloud/**)`, `Bash(gcloud secrets:*)`, `Bash(gcloud auth print-access-token:*)`, `Bash(gcloud auth print-identity-token:*)`, `Bash(supabase db dump:*)`, `Bash(psql:*)`; `permissions.allow`: `Read(**/.env.example)`. Antes de escrever, confirmar a sintaxe atual de permissões do Claude Code na documentação oficial.
+    - `templates/codex-config.toml`: `sandbox_mode = "workspace-write"`, `approval_policy = "on-request"`. Confirmar as chaves na documentação oficial do Codex CLI; chave inexistente → registrar no PR, não inventar.
+    - pre-commit: `ruff`, `ruff-format`, `detect-secrets --baseline .secrets.baseline`.
+  - follow: FNF1–FNF3; design, seção "Segredos e dados reais"
+  - do not touch: qualquer arquivo fora da lista
+  - done when: `pre-commit run --all-files` passa; o dono confirma manualmente que o Claude Code é negado ao tentar ler um `.env` de teste (anotar no PR) — test: `pre-commit run --all-files`
+  - **feito (2026-12-13), com desvios registrados:**
+    - `Read(**/*secret*)` **não** foi usado: bloquearia `infra/secrets.tf` (que a A-T23 precisa editar) e `.secrets.baseline`. No lugar: `*.pem`, `*.key`, `*.p12`, `client_secret*.json`, `*credentials*.json`, `*service-account*.json`, `*.tfstate*`, `dump-shape/**`, a pasta de config do gcloud (Linux e Windows) e as credenciais do Codex e do Claude.
+    - Exceção do `.env.example` feita com negação `!` **dentro do `deny`** (a doc diz que `allow` não abre exceção em `deny`). Adicionado `blockReadsOutsideWorkingDirectories: true` e negados `printenv`/`env`/`pg_dump`.
+    - Sintaxe Bash `Bash(cmd *)` (a doc aceita também `:*`). Chaves do Codex confirmadas na doc; o `.codex/config.toml` do projeto **só vale se o projeto estiver marcado como confiável** no config do usuário (anotado no template; o runbook F-T8 passa as opções por `-c`).
+    - Hook `ruff-check` (o id `ruff` é alias antigo). Baseline do detect-secrets gerado só sobre arquivos versionáveis (1 falso positivo registrado em `specs/fabrica/tasks.md`).
+    - Extra: `.gitattributes` (`* text=auto eol=lf`) para scripts e workflows não irem com CRLF.
+    - **Pendente (dono):** abrir o Claude Code em `D:\projects\fabrica`, pedir para ler um `.env` de teste e confirmar a recusa.
+
+- [x] **F-T4 Scanner de dados sensíveis (G2) + CI da fábrica** — covers [FR7 G2] — tier: standard — (depends on F-T1) — [parallel with F-T2, F-T3]
+  - files: criar `src/fabrica_tools/scan_sensitive.py`, `tests/test_scan_sensitive.py`, `actions/scan-sensitive/action.yml`, `.github/workflows/ci.yml`
+  - inputs/outputs:
+    - Função pura `scan(files: dict[str, str], allowlist: set[str]) -> list[Finding]`, com `Finding(path, line, kind)` e `kind ∈ {"cpf","cnpj","card","email"}`. Padrões: CPF `\d{3}\.\d{3}\.\d{3}-\d{2}`; CNPJ `\d{2}\.\d{3}\.\d{3}/\d{4}-\d{2}`; cartão = 13–19 dígitos (com espaços ou hífens opcionais) que passem no Luhn; e-mail fora de `@example.com`/`@example.org`. Uma linha que contenha uma string da allowlist é ignorada.
+    - CLI `fabrica scan-sensitive [--allowlist PATH]`: lê `git ls-files` do diretório atual, ignora binários, imprime `path:line kind` e sai com 1 se houver achados.
+    - `actions/scan-sensitive/action.yml` (composite): `actions/setup-python@v5` (3.12) → `pip install "${{ github.action_path }}/../.."` → `fabrica scan-sensitive --allowlist ${{ inputs.allowlist }}` (input opcional, padrão `config/sensitive_allowlist.txt`, ignorado se não existir).
+    - `.github/workflows/ci.yml` da fábrica: `push` na `main` e `pull_request`; Python 3.12; `pip install -e ".[dev]"`; `python scripts/check.py`; `pip-audit --skip-editable`; e o próprio scanner sobre a fábrica.
+  - follow: FR7; design, seções "Gates" e "Dois repositórios"
+  - do not touch: `roles/`, `templates/`
+  - done when: cobertura de 100% em `scan_sensitive.py`; CI da fábrica verde — test: `pytest tests/test_scan_sensitive.py -q --cov=fabrica_tools.scan_sensitive --cov-fail-under=100`
+
+- [x] **F-T5 Gate de tamanho de PR (G4)** — covers [FR7 G4, F-ADR-04] — tier: standard — (depends on F-T4) — [parallel with F-T6]
+  - files: criar `src/fabrica_tools/pr_size.py`, `tests/test_pr_size.py`, `actions/pr-size/action.yml`
+  - inputs/outputs:
+    - Função pura `count_lines(numstat: str, excludes: list[str]) -> int`: soma adições + remoções do formato `git diff --numstat`, ignora linhas binárias (`-\t-\t`) e caminhos que casem (`fnmatch`) com `excludes`.
+    - `DEFAULT_EXCLUDES = ["*.lock", "uv.lock", "tests/fixtures/**", "**/*.svg", "**/migrations/*_snapshot*"]`.
+    - CLI `fabrica pr-size --base REF [--max 400] [--exclude GLOB ...]`: roda `git diff --numstat REF...HEAD` e imprime `pr_size: <n> linhas (máx <max>)`. Se `n > max`, sai com 1 e a mensagem `PR grande demais: quebre a tarefa (F-ADR-04)`.
+    - `actions/pr-size/action.yml` (composite): inputs `base` (obrigatório) e `max` (padrão `400`); instala o pacote a partir de `github.action_path` e roda o CLI. O chamador precisa de `actions/checkout` com `fetch-depth: 0`.
+  - follow: F-ADR-04
+  - do not touch: `scan_sensitive.py`
+  - done when: testes cobrem 400 (passa), 401 (falha), exclusões e binários — test: `pytest tests/test_pr_size.py -q`
+
+- [x] **F-T6 Gate de review cruzado (G3)** — covers [FR4, FR7 G3, F-ADR-02] — tier: standard — (depends on F-T4) — [parallel with F-T5]
+  - files: criar `src/fabrica_tools/review_gate.py`, `tests/test_review_gate.py`, `actions/review-gate/action.yml`
+  - inputs/outputs:
+    - Tipos: `Comment(author: str, created_at: datetime, body: str)`, `GateResult(ok: bool, reason: str)`.
+    - Função pura `evaluate(pr_body: str, comments: list[Comment], last_commit_at: datetime) -> GateResult`. Regras: existe um comentário com a linha `REVIEW: APPROVED` criado **depois** de `last_commit_at`; ele tem a linha `Reviewer: <executor>/<modelo>`; o PR tem `Builder: <executor>/<modelo>`; executor **ou** modelo diferentes entre Reviewer e Builder; o comentário aprovado mais recente não contém `[blocker]`.
+    - CLI `fabrica review-gate --repo OWNER/NAME --pr N`: busca o corpo, os comentários e a data do último commit via `gh api` (usa `GH_TOKEN`), chama `evaluate` e sai com 1 imprimindo o `reason`.
+    - `actions/review-gate/action.yml` (composite): inputs `repo`, `pr` e `token`; exporta `GH_TOKEN` e roda o CLI.
+  - follow: F-ADR-02; o formato em `roles/reviewer.md`
+  - do not touch: `pr_size.py`
+  - done when: testes cobrem aprovado válido, aprovação anterior ao último commit, mesmo executor e mesmo modelo, `[blocker]` presente e marcador ausente — test: `pytest tests/test_review_gate.py -q`
+
+- [x] **F-T7 Templates do GitHub e `task-to-issue`** — covers [FR1, FR8, FNF5] — tier: standard — (depends on F-T5, F-T6)
+  - files: criar `templates/PULL_REQUEST_TEMPLATE.md`, `templates/ISSUE_TEMPLATE-task.md`, `templates/pr-gates.yml`, `src/fabrica_tools/task_to_issue.py`, `tests/test_task_to_issue.py`
+  - inputs/outputs:
+    - PR template com os campos `Task:`, `Requisitos:`, `Builder:`, `Cycle:` e um checklist de pronto (os itens de `checklists/review.md`).
+    - `templates/pr-gates.yml`: workflow com gatilhos `pull_request` (`opened`, `synchronize`, `edited`) e `pull_request_review` (`submitted`, `edited`) — *alterado na execução: um check disparado por `issue_comment` não se prende ao commit do PR, por isso o revisor publica o veredito como review do PR (`gh pr review --comment`)*; job `size` (checkout com `fetch-depth: 0` + `uses: <OWNER>/fabrica/actions/pr-size@<TAG>`, base `origin/${{ github.base_ref }}`); job `review` (`uses: <OWNER>/fabrica/actions/review-gate@<TAG>` com o `GITHUB_TOKEN` e `permissions: pull-requests: read`). `<OWNER>` e `<TAG>` ficam como marcadores literais, que o produto substitui ao copiar.
+    - Função pura `parse_task(markdown: str, task_id: str) -> Task(id, title, tier, covers: list[str], body: str)`, que lê do `- [ ] **<ID> ` até o próximo `- [ ] **` ou o fim. CLI `fabrica task-to-issue TASKS_MD ID [--repo OWNER/NAME]`: `gh issue create --title "<ID> <title>" --label tier:<tier> --label cycle:0 --body <body>`.
+  - follow: FR1; design, seção "Fluxo por nível"
+  - do not touch: `roles/`, `actions/`
+  - done when: `parse_task` testado com as tarefas F-T1 e F-T5 **deste arquivo** (lido do disco no teste) — test: `pytest tests/test_task_to_issue.py -q`
+
+- [x] **F-T8 Runbook do Orca** — covers [FR2, FR6, FR8, FR10, F-ADR-03] — tier: standard — (depends on F-T7)
+  - *feito em 2026-12-13: todos os comandos conferidos (5 marcados como não suportados). Decidido na execução: o Codex roda sem rede, grava o parecer em `.review/pr-<n>.md` e quem o lançou publica com `gh pr review`. Falta o dono rodar os passos 1–5 numa tarefa real (F-T10 é a primeira).*
+  - files: criar `runbook-orca.md`
+  - inputs/outputs: passo a passo dos níveis 0, 1 e 2 conforme a tabela "Fluxo por nível" do design, para um produto genérico (`<produto>` = pasta local). **Cada comando do Orca precisa ser verificado** com `orca agent-context` e `orca <comando> --help` nesta máquina, copiando a sintaxe real; o que não existir fica marcado como "não suportado". Cobrir:
+    1. Ler a tag em `<produto>/.fabrica/version` e confirmar que `D:\projects\fabrica` está nessa tag (`git -C D:\projects\fabrica describe --tags`).
+    2. Criar a issue (`fabrica task-to-issue`).
+    3. Criar o worktree no Orca para a branch `t-xx`.
+    4. Lançar o construtor (`claude`, modelo do tier conforme `executors.md`) com o prompt = conteúdo de `roles/builder.md` + o bloco da tarefa.
+    5. Lançar o revisor (`codex`) no mesmo worktree com o prompt = conteúdo de `roles/reviewer.md` + `checklists/review.md` + o bloco da tarefa + `gh pr diff`.
+    6. Ciclos: `gh issue edit --add-label cycle:n --remove-label cycle:n-1`; no 4º ciclo, `needs-human`.
+    7. Conferir o medidor de uso do Orca antes de cada lançamento (G6, pausa em ~80%).
+    8. Inversão de papéis a cada 5ª tarefa no mês do Codex (FR10).
+    9. Depois do merge: atualizar `<produto>/.fabrica/levels.md` (concordância).
+    10. Toda semana: `fabrica collect-learnings` (F-T11).
+    11. Comandos `gh label create` para `tier:light|standard|strong`, `cycle:0..3`, `needs-human` e `level-2`.
+  - follow: F-ADR-03, F-ADR-07 ("Prompts dos papéis no Orca")
+  - do not touch: qualquer outro arquivo
+  - done when: nenhum comando do runbook deixa de ser verificado; o dono executa os passos 1–5 numa tarefa real do app e confirma — test: revisão do dono (anotar em `LEARNINGS.md`)
+
+- [ ] **F-T9 GitHub: repositórios, acesso às actions, proteção e release** — covers [FR1, FR7, F-ADR-07] — tier: human (dono + sessão principal)
+  - passos:
+    1. Criar os repositórios **privados** `fabrica` e `app-financas` e fazer o push dos dois. **O push inicial vai direto para a `main`, antes de ligar a proteção** (passo 3): o commit inicial da fábrica tem ~2.300 linhas e seria barrado pelo G4. A partir daí, tudo entra por PR.
+    2. Em `fabrica`: *Settings → Actions → General → Access* → "Accessible from repositories owned by the user". Criar a tag `v0.1.0` depois de F-T1…F-T8.
+    3. **Limitação encontrada (GitHub Free):** em repositório privado a API responde "Upgrade to GitHub Pro or make this repository public" para proteção de branch; *auto-merge* e revisor obrigatório de environment também não ficam disponíveis. Enquanto não houver decisão (FQ7), os gates rodam no CI como **gates brandos**: ficam vermelhos no PR, mas quem garante o bloqueio é o dono, que só faz merge com todos verdes (níveis 0 e 1 já são merge manual). Texto original do passo:
+       Em `app-financas`: proteção da `main` (PR obrigatório; checks `quality`, `size` e `review` obrigatórios; sem push direto nem force-push); environment `prod` com o dono como revisor obrigatório, só na `main`; habilitar *Allow auto-merge* (usado só no nível 2); labels do runbook.
+  - done when: em `app-financas`, um PR de teste que usa `pr-size@v0.1.0` e `review-gate@v0.1.0` **consegue baixar as actions da fábrica privada**; sem `REVIEW: APPROVED` o PR fica bloqueado e, com aprovação válida, fica liberado — test: PR de teste (resultado anotado em `app-financas/.fabrica/levels.md`)
+
+- [ ] **F-T10 Adoção pelo `app-financas` (camada fina)** — covers [FR5, F-ADR-07] — tier: light — (depends on F-T8; repositório: **app-financas**) — [deve ser a 1ª tarefa no app, antes de A-T1]
+  - files (em `D:\projects\app-financas`): criar `AGENTS.md`, `CLAUDE.md`, `.claude/settings.json`, `.codex/config.toml`, `.github/PULL_REQUEST_TEMPLATE.md`, `.github/ISSUE_TEMPLATE/task.md`, `.github/workflows/pr-gates.yml`, `.fabrica/levels.md`, `.fabrica/version`
+  - inputs/outputs:
+    - Copiar de `D:\projects\fabrica\templates\` na tag `v0.1.0`: `claude-settings.json` → `.claude/settings.json`; `codex-config.toml` → `.codex/config.toml`; os templates de PR/issue; `pr-gates.yml` (substituindo `<OWNER>` pelo dono do GitHub e `<TAG>` por `v0.1.0`); `levels.md` → `.fabrica/levels.md`.
+    - `.fabrica/version`: `v0.1.0`.
+    - `AGENTS.md` do produto = conteúdo de `templates/AGENTS.base.md` + a seção **Regras do produto**: (a) todo acesso ao banco passa por `finapp.db` e `user_session` (ADR-02); (b) nunca desligar RLS nem testes de isolamento; (c) só `providers/pluggy.py` fala com a Pluggy e só `notify/resend.py` envia e-mail; (d) `rules/` é pura, sem I/O. Mais o **Mapa de código** (copiar a tabela "Componentes" de `specs/app-financas/design.md`) e **Comandos** (`python scripts/check.py`, `finapp migrate`, `finapp dev`).
+    - `CLAUDE.md`: `@AGENTS.md`.
+  - follow: F-ADR-01, F-ADR-07; `specs/app-financas/design.md`
+  - do not touch: `specs/`, `src/`
+  - done when: os arquivos existem; `.fabrica/version` = `v0.1.0`; `pr-gates.yml` sem marcadores `<OWNER>`/`<TAG>` — test: `grep -L "<OWNER>\|<TAG>" .github/workflows/pr-gates.yml && test -f .fabrica/levels.md`
+
+- [x] **F-T11 `collect-learnings`** — covers [FR9] — tier: standard — (depends on F-T6) — pode esperar os primeiros PRs do app
+  - files: criar `src/fabrica_tools/collect_learnings.py`, `tests/test_collect_learnings.py`
+  - inputs/outputs:
+    - Função pura `parse_review(body: str) -> Review | None`, que extrai `status`, `reviewer`, `cycle` e `findings[(severidade, local, problema)]` do formato fixo.
+    - Função pura `to_rows(project: str, pr: PrInfo, reviews: list[Review]) -> list[str]`, que gera linhas no formato da tabela do `LEARNINGS.md` (`Pego por = reviewer`).
+    - CLI `fabrica collect-learnings --repo OWNER/NAME --since YYYY-MM-DD`: lê os PRs fechados e os comentários via `gh api` e **imprime** as linhas propostas (não escreve no arquivo). O dono cola as linhas e abre um PR na fábrica.
+  - follow: design, seção "Aprendizado"
+  - do not touch: `LEARNINGS.md`
+  - done when: testes com 3 comentários de exemplo (aprovado sem achados, mudanças com blocker, comentário fora do formato) — test: `pytest tests/test_collect_learnings.py -q`
+
+## Contagem por tier
+- light: 2 (F-T1, F-T10)
+- standard: 7 (F-T2, F-T4, F-T5, F-T6, F-T7, F-T8, F-T11)
+- strong: 1 (F-T3)
+- human: 1 (F-T9)

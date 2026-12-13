@@ -1,0 +1,25 @@
+name: Review gate
+description: Exige review aprovado de outro executor ou modelo depois do último commit (gate G3).
+inputs:
+  repo:
+    description: Repositório no formato OWNER/NAME.
+    required: true
+  pr:
+    description: Número do PR.
+    required: true
+  token:
+    description: Token do GitHub usado pelo gh (GH_TOKEN).
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+    - name: Rodar review-gate
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+      run: |
+        pip install "${{ github.action_path }}/../.."
+        fabrica review-gate --repo "${{ inputs.repo }}" --pr "${{ inputs.pr }}"

@@ -1,0 +1,140 @@
+"""Scanner de dados sensíveis (gate G2): CPF, CNPJ, cartão de crédito e e-mail real."""
+
+from __future__ import annotations
+
+import re
+import subprocess
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Literal
+
+Kind = Literal["cpf", "cnpj", "card", "email"]
+
+DEFAULT_ALLOWLIST = "config/sensitive_allowlist.txt"
+_BINARY_PROBE_BYTES = 8192
+_ALLOWED_EMAIL_DOMAINS = ("example.com", "example.org")
+
+_CPF = re.compile(r"\d{3}\.\d{3}\.\d{3}-\d{2}")
+_CNPJ = re.compile(r"\d{2}\.\d{3}\.\d{3}/\d{4}-\d{2}")
+_CARD = re.compile(r"(?<!\d)(?:\d[ -]?){12,18}\d(?!\d)")
+_EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@([A-Za-z0-9.-]+\.[A-Za-z]{2,})")
+
+
+@dataclass(frozen=True)
+class Finding:
+    """Um achado: arquivo, linha (a partir de 1) e tipo de dado."""
+
+    path: str
+    line: int
+    kind: Kind
+
+
+def luhn_valid(digits: str) -> bool:
+    """Valida a soma de verificação de Luhn de uma string só com dígitos."""
+    total = 0
+    for index, char in enumerate(reversed(digits)):
+        value = int(char)
+        if index % 2 == 1:
+            value *= 2
+            if value > 9:
+                value -= 9
+        total += value
+    return total % 10 == 0
+
+
+def _has_card(line: str) -> bool:
+    for match in _CARD.finditer(line):
+        digits = re.sub(r"[ -]", "", match.group())
+        if 13 <= len(digits) <= 19 and luhn_valid(digits):
+            return True
+    return False
+
+
+def _email_is_real(domain: str) -> bool:
+    lowered = domain.lower()
+    return not any(
+        lowered == allowed or lowered.endswith(f".{allowed}") for allowed in _ALLOWED_EMAIL_DOMAINS
+    )
+
+
+def _has_real_email(line: str) -> bool:
+    return any(_email_is_real(match.group(1)) for match in _EMAIL.finditer(line))
+
+
+def _kinds_in_line(line: str) -> list[Kind]:
+    kinds: list[Kind] = []
+    if _CPF.search(line):
+        kinds.append("cpf")
+    if _CNPJ.search(line):
+        kinds.append("cnpj")
+    if _has_card(line):
+        kinds.append("card")
+    if _has_real_email(line):
+        kinds.append("email")
+    return kinds
+
+
+def scan(files: dict[str, str], allowlist: set[str]) -> list[Finding]:
+    """Procura dados sensíveis; linhas que contenham uma string da allowlist são ignoradas."""
+    findings: list[Finding] = []
+    for path, content in files.items():
+        for number, line in enumerate(content.splitlines(), start=1):
+            if any(entry in line for entry in allowlist):
+                continue
+            findings.extend(Finding(path, number, kind) for kind in _kinds_in_line(line))
+    return sorted(findings, key=lambda f: (f.path, f.line, f.kind))
+
+
+def load_allowlist(path: Path) -> set[str]:
+    """Lê a allowlist: uma string por linha; vazias e iniciadas por `#` são ignoradas."""
+    if not path.is_file():
+        return set()
+    entries: set[str] = set()
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        entry = raw.strip()
+        if entry and not entry.startswith("#"):
+            entries.add(entry)
+    return entries
+
+
+def _read_text(path: Path) -> str | None:
+    """Devolve o texto do arquivo ou None se ausente, binário ou não UTF-8."""
+    try:
+        data = path.read_bytes()
+    except OSError:
+        return None
+    if b"\x00" in data[:_BINARY_PROBE_BYTES]:
+        return None
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+
+
+def _tracked_files(cwd: Path) -> list[str]:
+    result = subprocess.run(
+        ["git", "ls-files", "-z"],  # noqa: S607
+        cwd=cwd,
+        check=True,
+        capture_output=True,
+    )
+    return [name for name in result.stdout.decode("utf-8").split("\0") if name]
+
+
+def run_cli(allowlist_path: Path | None, cwd: Path) -> int:
+    """Varre os arquivos versionados em `cwd`; devolve 1 se houver achados, senão 0."""
+    allowlist = load_allowlist(allowlist_path or cwd / DEFAULT_ALLOWLIST)
+    files: dict[str, str] = {}
+    for name in _tracked_files(cwd):
+        text = _read_text(cwd / name)
+        if text is not None:
+            files[name] = text
+    findings = scan(files, allowlist)
+    for finding in findings:
+        print(f"{finding.path}:{finding.line} {finding.kind}")
+    if findings:
+        print(f"scan-sensitive: {len(findings)} achado(s)", file=sys.stderr)
+        return 1
+    print("scan-sensitive: nenhum dado sensível encontrado")
+    return 0

@@ -1,0 +1,18 @@
+name: Scan sensitive
+description: Procura CPF, CNPJ, cartão e e-mail reais nos arquivos versionados (gate G2).
+inputs:
+  allowlist:
+    description: Arquivo com strings a ignorar (ignorado se não existir).
+    required: false
+    default: config/sensitive_allowlist.txt
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+    - name: Rodar scan-sensitive
+      shell: bash
+      run: |
+        pip install "${{ github.action_path }}/../.."
+        fabrica scan-sensitive --allowlist "${{ inputs.allowlist }}"

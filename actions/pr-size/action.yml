@@ -1,0 +1,21 @@
+name: PR size
+description: Falha se o PR passar do limite de linhas alteradas (gate G4, F-ADR-04). Exige actions/checkout com fetch-depth 0.
+inputs:
+  base:
+    description: Ref base da comparação (ex.: origin/main).
+    required: true
+  max:
+    description: Máximo de linhas alteradas (adições + remoções).
+    required: false
+    default: "400"
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+    - name: Rodar pr-size
+      shell: bash
+      run: |
+        pip install "${{ github.action_path }}/../.."
+        fabrica pr-size --base "${{ inputs.base }}" --max "${{ inputs.max }}"

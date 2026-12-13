@@ -1,0 +1,10 @@
+# Allowlist do scanner de dados sensíveis (G2).
+# Cada linha abaixo é uma string FICTÍCIA usada apenas em testes; linhas de arquivo que
+# a contenham são ignoradas pelo scanner. Linhas vazias e iniciadas por # são ignoradas.
+123.456.789-09
+12.345.678/0001-95
+4111 1111 1111 1111
+4111-1111-1111-1111
+joao.silva@empresa.com.br
+4111111111111111
+a@example.net

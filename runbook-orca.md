@@ -90,7 +90,7 @@ Conferidos com `orca agent models --agent claude` e `orca agent models --agent c
 | Construtor | light | `claude` | `claude-haiku-5-5` |
 | Construtor | standard | `claude` | `claude-sonnet-5-5` |
 | Construtor | strong | `claude` | `claude-opus-5-5` (a sessão principal constrói; o dono acompanha) |
-| Revisor, mês do Codex | todos | `codex` | omitir `--model` (padrão do Orca: `gpt-6.3-astra`); em `strong` acrescentar `--effort high` |
+| Revisor, mês do Codex | todos | `codex` | omitir `--model` (padrão do Orca: `gpt-6.3-astra`); em `strong`, `--model gpt-6.3-astra --effort high` (o `--effort` exige `--model`) |
 | Revisor, depois | light | `claude` | `claude-sonnet-5-5` |
 | Revisor, depois | standard e strong | `claude` | `claude-opus-5-5` (em `strong` o construtor fica no `claude-sonnet-5-5`) |
 
@@ -163,15 +163,20 @@ PROMPT="$(cat "$FAB/roles/reviewer.md"; printf '\n\n---\n'; cat "$FAB/checklists
   printf '\n\n---\n# Tarefa (issue #%s, PR #%s, Cycle: %s)\n\n%s\n\n---\n# Diff do PR\n\n```diff\n' "$N" "$PR" "$CYCLE" "$TASK_BLOCK"; \
   gh pr diff "$PR" --repo <dono>/<produto>; printf '```\n')"
 
+WT=$(orca worktree show --worktree branch:t-05 --json | python -c "import json,sys; print(json.load(sys.stdin)['result']['worktree']['path'])")
+mkdir -p "$WT/.review" && printf '%s' "$PROMPT" > "$WT/.review/prompt-pr$PR.md"
+
 orca agent launch --agent codex --worktree branch:t-05 \
-  --surface terminal --focus --prompt "$PROMPT" --json
-# strong: acrescente  --effort high   (exige --model: use  --model gpt-6.3-astra --effort high)
+  --surface terminal --focus --json \
+  --prompt "Leia o arquivo .review/prompt-pr$PR.md desta pasta e siga as instrucoes dele a risca."
+# strong: acrescente  --model gpt-6.3-astra --effort high   (o --effort sozinho é recusado)
 ```
+
+O prompt vai num arquivo porque o diff estoura o limite de linha de comando do Windows (~32 mil caracteres). No seletor `path:`, use o caminho absoluto do Windows (`path:C:/Users/...`); a forma do Git Bash (`/c/Users/...`, como sai do `$PWD`) dá `selector_not_found`.
 
 Não passamos `-c sandbox_mode=...`: a CLI do Orca não repassa argumentos ao Codex (veja a seção C do começo). Quando o revisor terminar, **o dono publica** o parecer que ele gravou:
 
 ```bash
-WT=$(orca worktree show --worktree branch:t-05 --json | python -c "import json,sys; print(json.load(sys.stdin)['result']['worktree']['path'])")
 gh pr review "$PR" --repo <dono>/<produto> --comment --body-file "$WT/.review/pr-$PR.md"
 ```
 

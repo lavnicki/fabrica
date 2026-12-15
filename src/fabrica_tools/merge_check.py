@@ -32,13 +32,15 @@ def _invalid(reason: str) -> Policy:
 def parse_policy(text: str) -> Policy:
     """Lê o TOML estrito: só `level` (0-3), `delegated_owner` (booleano) e `[checks]` G1-G4.
 
-    O `tomllib` já recusa chave duplicada e sintaxe inválida. Aqui se recusa chave
-    desconhecida ou ausente e tipo diferente do exato (`level = true` não é nível).
+    O `tomllib` já recusa chave duplicada e sintaxe inválida; número gigante
+    (`ValueError`) e aninhamento profundo (`RecursionError`) também invalidam a política.
+    Aqui se recusa chave desconhecida ou ausente e tipo diferente do exato
+    (`level = true` não é nível).
     Os motivos são textos fixos e nunca repetem valor lido.
     """
     try:
         data = tomllib.loads(text)
-    except tomllib.TOMLDecodeError:
+    except (ValueError, RecursionError):  # ValueError inclui TOMLDecodeError
         return _invalid("policy.toml não é TOML válido (ou repete chave)")
     if set(data) != KEYS:
         return _invalid("policy.toml precisa ter exatamente level, delegated_owner e [checks]")

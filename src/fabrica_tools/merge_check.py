@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass
 
 from fabrica_tools.review_gate import GateResult
@@ -11,6 +12,7 @@ GATES = ("G1", "G2", "G3", "G4")
 LEVELS = ("0", "1", "2", "3")
 LOCAL = "check local"
 _SHA = re.compile(r"^[0-9a-fA-F]{40}$")
+_PLACEHOLDER = re.compile(r"<[^<>]*>")
 
 
 @dataclass(frozen=True)
@@ -23,14 +25,27 @@ class Levels:
     error: str | None = None
 
 
-def _single(text: str, key: str) -> str | None:
-    """Valor da única linha `<key>: valor`; ausente ou repetida → None.
+def _visible(text: str) -> str:
+    """Texto em NFC e sem caracteres de formatação invisíveis (BOM, espaço de largura zero)."""
+    normalized = unicodedata.normalize("NFC", text)
+    return "".join(char for char in normalized if unicodedata.category(char) != "Cf")
 
-    Conta também linhas com recuo e com outra caixa: uma segunda declaração, mesmo
-    indentada, torna a política ambígua.
+
+def _single(text: str, key: str) -> str | None:
+    """Valor da única declaração `<key>: valor`; ausente, repetida ou fora do formato → None.
+
+    Toda linha (qualquer quebra: LF, CRLF, CR isolado) que cite a chave seguida de `:`,
+    em qualquer caixa e com qualquer recuo ou marcação (`-`, `**`), conta como declaração.
+    Só vale se houver exatamente uma e ela for a linha simples `<key>: valor`.
     """
-    found = re.findall(rf"^[ \t]*{key}[ \t]*:(.*)$", text, re.M | re.I)
-    return found[0].strip() if len(found) == 1 else None
+    wanted = key.casefold()
+    mention = re.compile(rf"{re.escape(wanted)}[\W_]*:")
+    lines = [_visible(line).strip() for line in text.splitlines()]
+    found = [line for line in lines if mention.search(line.casefold())]
+    if len(found) != 1:
+        return None
+    name, _, value = found[0].partition(":")
+    return value.strip() if name.strip().casefold() == wanted else None
 
 
 def parse_levels(text: str) -> Levels:
@@ -41,13 +56,17 @@ def parse_levels(text: str) -> Levels:
         return Levels(0, False, {}, "'Nível atual' ausente, repetido ou fora de 0-3")
     if delegated not in ("sim", "não"):
         return Levels(int(level), False, {}, "'Dono delegado' ausente, repetido ou inválido")
+    if checks is None:
+        return Levels(
+            int(level), False, {}, "'Checks obrigatórios' ausente, repetido ou fora do formato"
+        )
     required: dict[str, tuple[str, ...]] = {}
-    for part in (checks or "").split(";"):
+    for part in checks.split(";"):
         gate, sep, names = part.partition("=")
         gate = gate.strip()
         values = tuple(name.strip() for name in names.split(","))
         if not sep or gate not in GATES or gate in required or not all(values):
-            return Levels(int(level), False, {}, f"'Checks obrigatórios' malformado: {part!r}")
+            return Levels(int(level), False, {}, "'Checks obrigatórios' malformado")
         required[gate] = values
     return Levels(int(level), delegated == "sim", required)
 
@@ -59,9 +78,13 @@ def evaluate(
     checks: list[tuple[str, bool]],
     review: GateResult,
 ) -> GateResult:
-    """Decide se o merge delegado pode acontecer no commit `sha`."""
+    """Decide se o merge delegado pode acontecer no commit `sha`.
+
+    Os motivos são textos fixos: nunca repetem valor recebido (SHA, nome de check, trecho
+    da política ou motivo do G3), para que a CLI possa imprimi-los sem vazar dados.
+    """
     if not _SHA.fullmatch(sha):
-        return GateResult(False, f"SHA inválido: {sha!r}")
+        return GateResult(False, "SHA inválido")
     if levels.error:
         return GateResult(False, f"política inválida: {levels.error}")
     if not levels.delegated:
@@ -69,15 +92,15 @@ def evaluate(
     if levels.level == 2 and "level-2" not in labels:
         return GateResult(False, "nível 2 exige o label level-2")
     if not review.ok:
-        return GateResult(False, f"G3: {review.reason}")
+        return GateResult(False, "G3: sem review cruzado aprovado no commit atual")
     for gate in GATES:
         names = levels.required.get(gate, ())
-        if not names or any("<" in name for name in names):
+        if not names or any(_PLACEHOLDER.search(name) for name in names):
             return GateResult(False, f"'Checks obrigatórios' sem {gate} configurado")
         if LOCAL in names:
             return GateResult(False, f"{gate}: 'check local' ainda não é suportado (F-T16)")
         for name in names:
             results = [ok for check_name, ok in checks if check_name == name]
             if not results or not all(results):
-                return GateResult(False, f"{gate}: check '{name}' ausente ou não aprovado")
-    return GateResult(True, f"merge liberado em {sha}")
+                return GateResult(False, f"{gate}: check obrigatório ausente ou não aprovado")
+    return GateResult(True, "merge liberado")

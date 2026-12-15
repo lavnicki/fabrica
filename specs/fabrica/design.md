@@ -131,7 +131,7 @@ Regras: o revisor **nunca** usa a mesma sessão do construtor nem herda o contex
 | Merge | Dono | Dono (anota se concordou com o revisor) | Auto-merge do GitHub se G1–G4 verdes e label `level-2` |
 | Registrar no LEARNINGS | Dono | Revisor + dono | Revisor; dono revisa semanalmente |
 
-Com **dono delegado** (FR12), toda célula "Dono" acima, exceto segredos e subir de nível, passa a ser do coordenador (sessão principal), que registra cada decisão como `Decisão delegada:` no PR. O merge continua dependendo de G1–G4 e de `REVIEW: APPROVED`, salvo a aceitação no 4º ciclo prevista no FR12.
+Com **dono delegado** (FR12), as células "Dono" acima passam ao coordenador (sessão principal), que registra cada decisão como `Decisão delegada:` no PR, com três limites: a revisão do nível 0 vira um revisor independente lançado por ele (nunca ele mesmo); o merge continua exigindo G1–G4 verdes e `REVIEW: APPROVED` no commit atual; e o 4º ciclo só sai por reespecificação, numa tarefa nova. Segredos, subir de nível e gastos continuam com o dono.
 
 As **flags exatas** da CLI do Orca entram no `runbook-orca.md` (tarefa F-T7), verificadas com `orca agent-context` e `orca <cmd> --help`, sem suposição.
 
@@ -222,5 +222,5 @@ Tudo dentro das assinaturas (Claude, ChatGPT) e do free tier do GitHub Actions (
 | FRK3 | O loop queima a janela da assinatura | G6 (máx. 3 ciclos) + pausa em 80% | Coordenador |
 | FRK4 | Tarefas vagas geram retrabalho | FM4 acima de 3 ciclos médios → reespecificar as tarefas no main | Dono |
 | FRK6 | Produto e fábrica divergem de versão (templates copiados ficam velhos) | `.fabrica/version` + cabeçalho de versão nos arquivos copiados; `fabrica_tools` ganha um `check-templates` quando houver 2º produto | Dono |
-| FRK7 | Com dono delegado, o coordenador aceita PRs ruins para destravar a fila | Aceitar no 4º ciclo só nos casos do FR12 (c), com issue por achado; auditoria de 1 em 5 pelo dono; discordância revoga a delegação | Dono |
+| FRK7 | Com dono delegado, o coordenador força PRs para destravar a fila | Sem merge sem `REVIEW: APPROVED` e G1–G4; 4º ciclo só por reespecificação; cada decisão registrada no PR; auditoria de 1 em 5 pelo dono; discordância desliga a delegação | Dono |
 | FRK5 | A cota de CI acaba | Cache de pip/uv, testes de isolamento só quando `db/` ou `migrations/` mudam (paths filter), e monitorar | Fábrica |

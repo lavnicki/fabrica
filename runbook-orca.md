@@ -277,26 +277,38 @@ O dono está no GitHub Free: em repositório privado não há proteção de bran
 
 ## Dono delegado (FR12)
 
-Vale em qualquer nível, quando `<produto>/.fabrica/levels.md` diz `Dono delegado: sim` (o dono registra a data no Histórico). A sessão principal vira o coordenador e faz, **sem perguntar**, tudo que nos níveis 0–2 é do dono. O resto do runbook não muda: issue por `task-to-issue`, labels `cycle:n`, construtor pelo tier (`executors.md`), revisor numa sessão nova, publicar o parecer, máximo de 3 ciclos.
+Vale em qualquer nível, quando `<produto>/.fabrica/levels.md` diz `Dono delegado: sim` (o dono registra a data no Histórico). A sessão principal vira o coordenador e toma, **sem perguntar**, as decisões que nos níveis 0–2 são do dono. Gates, teto de ciclos e teto de uso **não mudam**. O resto do runbook também não: issue por `task-to-issue`, labels `cycle:n`, construtor pelo tier (`executors.md`), revisor numa sessão nova, publicar o parecer.
+
+**Registro.** Toda decisão delegada vira um comentário **antes** de ser executada:
+
+```bash
+gh pr comment <n> --repo <dono>/<produto> --body "Decisão delegada: <decisão> — <motivo>"
+```
 
 O que muda em cada passo:
 
-1. **Medidor (G6).** Não há leitura por CLI (FQ2). O coordenador segue e só pausa quando um agente mostra que bateu o limite (`orca terminal read` com "usage limit" ou "rate limit"). Ele anota o horário de retomada que o agente informa e relança o mesmo passo depois desse horário. No aviso "Switch to ...?" do Codex, responda `2` (manter o modelo do `executors.md`).
-2. **Merge.** Com G1–G4 verdes e `REVIEW: APPROVED` no head:
+1. **Revisão no nível 0.** O coordenador não revisa: lança o revisor como no nível 1 (sessão nova, executor ou modelo diferente do construtor) e publica o parecer.
+2. **Medidor (G6).** Antes de cada disparo, leia o uso do Codex no registro da sessão mais recente dele (o Orca usa um `CODEX_HOME` próprio, seção C2):
    ```bash
+   H=$(ls -d "$APPDATA"/orca/codex-accounts/*/home | head -1)
+   F=$(ls -t "$H"/sessions/*/*/*/*.jsonl | head -1)
+   grep -o '"rate_limits":{[^}]*}[^}]*}[^}]*}' "$F" | tail -1
+   ```
+   `primary` é a janela de 5 h, `secondary` a semanal, `used_percent` o uso e `resets_at` a renovação em segundos Unix. Com qualquer `used_percent` ≥ 80, não dispare. O uso do Claude não tem leitura (FQ2): sem a confirmação do dono, o coordenador **não dispara** construtor nem revisor Claude separados; o trabalho da própria sessão principal (tarefas `strong`, coordenação) segue.
+3. **Limite atingido.** Se um agente mostra "usage limit" ou "rate limit" (`orca terminal read --terminal <h>`), feche o terminal (`orca terminal close --terminal <h>`); no aviso "Switch to ...?" não troque o modelo do `executors.md`. Pegue o `resets_at` (passo 2) e espere num comando em segundo plano do coordenador, que acorda a sessão quando termina:
+   ```bash
+   until [ "$(date +%s)" -ge <resets_at> ]; do sleep 60; done
+   ```
+   Depois, relance o **mesmo** passo (mesmo worktree, mesmo `Cycle:`), com o mesmo comando de lançamento.
+4. **Merge.** Só com G1–G4 verdes e `REVIEW: APPROVED` no commit atual (`fabrica review-gate --repo <dono>/<produto> --pr <n>` e `gh pr checks <n>`). Registre e faça o merge:
+   ```bash
+   gh pr comment <n> --repo <dono>/<produto> --body "Decisão delegada: merge — APPROVED em <sha>, G1–G4 verdes"
    gh pr merge <n> --repo <dono>/<produto> --merge
    ```
    PR empilhado: antes de apagar o branch base, `gh pr edit <próximo> --base main`.
-3. **4º ciclo.** Marque `needs-human` como de costume e decida pelo FR12, deixando o motivo no PR:
-   ```bash
-   gh issue edit "$N" --repo <dono>/<produto> --add-label needs-human --remove-label cycle:3
-   gh pr comment <n> --repo <dono>/<produto> --body "Decisão delegada: <reespecificar | subir tier | aceito sem APPROVED> — <motivo>"
-   ```
-   - Reespecificar: PR de spec com a tarefa nova; o PR de código fica parado até ela entrar.
-   - Subir tier: relance o construtor no tier seguinte e recomece em `cycle:1`.
-   - Aceitar: só se os achados novos são de outras tarefas ou fora do escopo, sem regressão. Abra uma issue por achado e faça o merge com `gh pr merge <n> --merge --admin` (G3 fica vermelho; o comentário acima é o registro).
-4. **Depois do merge.** O coordenador atualiza `.fabrica/levels.md` (concordância quando seguiu o revisor) e propõe as linhas do LEARNINGS; o PR na fábrica também é dele, pelo fluxo normal da fábrica (tarefa, issue, revisor).
-5. **Continua com o dono:** segredos e dados reais (FNF1, FNF2, FF2-7), subir de nível, gastos novos e mudar a delegação. A cada 5 PRs mergeados por delegação, o coordenador lista os números no chat para a auditoria do dono (FRK1); se o dono discordar, `Dono delegado: não` e `Concordâncias seguidas: 0`.
+5. **Ciclos.** Depois do 2º `CHANGES_REQUESTED`, se o construtor errou o que a spec já diz, o coordenador pode subir o tier para o 3º ciclo (registre a decisão; a contagem segue em `cycle:3`). **No 4º ciclo**, marque `needs-human` como de costume e não relance ninguém. A única decisão delegada é reespecificar: um PR de spec com uma tarefa nova (`<ID>` novo, issue nova, contagem própria), revisado como qualquer PR; quando ele entra, feche o PR antigo com `Decisão delegada: reespecificado em <nova tarefa>`. Nunca há merge sem `REVIEW: APPROVED`.
+6. **Depois do merge.** O coordenador atualiza `.fabrica/levels.md` (concordância quando seguiu o revisor) e propõe as linhas do LEARNINGS; mudanças na fábrica seguem o fluxo normal da fábrica (tarefa, issue, revisor).
+7. **Continua com o dono:** segredos e dados reais (FNF1, FNF2, FF2-7), subir de nível, gastos novos e mudar a delegação. A cada 5 PRs mergeados por delegação, o coordenador lista os números no chat para a auditoria do dono (FRK1); se o dono discordar, `Dono delegado: não` e `Concordâncias seguidas: 0`.
 
 ## Rotina semanal: LEARNINGS (F-T11)
 

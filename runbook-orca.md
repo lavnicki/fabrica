@@ -288,25 +288,28 @@ gh pr comment <n> --repo <dono>/<produto> --body "Decisão delegada: <decisão> 
 O que muda em cada passo:
 
 1. **Revisão no nível 0.** O coordenador não revisa: lança o revisor como no nível 1 (sessão nova, executor ou modelo diferente do construtor) e publica o parecer.
-2. **Medidor (G6).** Antes de cada disparo, leia o uso do Codex no registro da sessão mais recente dele (o Orca usa um `CODEX_HOME` próprio, seção C2):
+2. **Medidor (G6), por executor.** Antes de cada disparo, leia o uso **da conta que vai rodar o agente**. Codex: o Orca usa um `CODEX_HOME` próprio (seção C2); confira que há **uma** pasta de conta e leia o registro mais recente dela:
    ```bash
-   H=$(ls -d "$APPDATA"/orca/codex-accounts/*/home | head -1)
-   F=$(ls -t "$H"/sessions/*/*/*/*.jsonl | head -1)
+   CONTAS=$(ls -d "$APPDATA"/orca/codex-accounts/*/home); [ "$(echo "$CONTAS" | wc -l)" -eq 1 ] || echo "mais de uma conta: pare e confirme com o dono"
+   F=$(ls -t "$CONTAS"/sessions/*/*/*/*.jsonl | head -1)
    grep -o '"rate_limits":{[^}]*}[^}]*}[^}]*}' "$F" | tail -1
    ```
-   `primary` é a janela de 5 h, `secondary` a semanal, `used_percent` o uso e `resets_at` a renovação em segundos Unix. Com qualquer `used_percent` ≥ 80, não dispare. O uso do Claude não tem leitura (FQ2): sem a confirmação do dono, o coordenador **não dispara** construtor nem revisor Claude separados; o trabalho da própria sessão principal (tarefas `strong`, coordenação) segue.
-3. **Limite atingido.** Se um agente mostra "usage limit" ou "rate limit" (`orca terminal read --terminal <h>`), feche o terminal (`orca terminal close --terminal <h>`); no aviso "Switch to ...?" não troque o modelo do `executors.md`. Pegue o `resets_at` (passo 2) e espere num comando em segundo plano do coordenador, que acorda a sessão quando termina:
+   `primary` é a janela de 5 h, `secondary` a semanal, `used_percent` o uso e `resets_at` a renovação em segundos Unix (uma janela com `resets_at` já passado está renovada). Com qualquer `used_percent` ≥ 80, não dispare. **Sem leitura válida dessa conta** (mais de uma conta, arquivo ausente, sem `rate_limits`) e para o Claude, que não tem leitura (FQ2): não dispare sem a confirmação do dono. O trabalho da própria sessão principal (tarefas `strong`, coordenação) segue.
+3. **Limite atingido.** Se um agente mostra "usage limit" ou "rate limit" (`orca terminal read --terminal <h>`), feche o terminal (`orca terminal close --terminal <h>`); no aviso "Switch to ...?" não troque o modelo do `executors.md`. Use a renovação **da janela que limitou aquele executor**: no Codex, o `resets_at` do passo 2; sem leitura (Claude), espere a confirmação do dono. Espere num comando em segundo plano do coordenador, que acorda a sessão quando termina:
    ```bash
    until [ "$(date +%s)" -ge <resets_at> ]; do sleep 60; done
    ```
-   Depois, relance o **mesmo** passo (mesmo worktree, mesmo `Cycle:`), com o mesmo comando de lançamento.
-4. **Merge.** Só com G1–G4 verdes e `REVIEW: APPROVED` no commit atual (`fabrica review-gate --repo <dono>/<produto> --pr <n>` e `gh pr checks <n>`). Registre e faça o merge:
+   Depois, refaça o passo 2 e relance o **mesmo** passo no worktree que já existe (`orca agent launch --agent <id> --worktree branch:<branch> ...`, nunca `--worktree new-top-level`), com o mesmo `Cycle:`.
+4. **Merge.** Capture o commit **antes** de conferir os gates; no nível 2, exija também o label `level-2` no PR (o merge delegado substitui o `gh pr merge --auto --squash` do nível 2 enquanto a FQ7 não estiver resolvida):
    ```bash
-   gh pr comment <n> --repo <dono>/<produto> --body "Decisão delegada: merge — APPROVED em <sha>, G1–G4 verdes"
-   gh pr merge <n> --repo <dono>/<produto> --merge
+   SHA=$(gh pr view <n> --repo <dono>/<produto> --json headRefOid -q .headRefOid)
+   fabrica review-gate --repo <dono>/<produto> --pr <n>     # APPROVED no commit atual
+   gh pr checks <n> --repo <dono>/<produto>                 # G1–G4 verdes
+   gh pr comment <n> --repo <dono>/<produto> --body "Decisão delegada: merge — APPROVED em $SHA, G1–G4 verdes"
+   gh pr merge <n> --repo <dono>/<produto> --merge --match-head-commit "$SHA"
    ```
-   PR empilhado: antes de apagar o branch base, `gh pr edit <próximo> --base main`.
-5. **Ciclos.** Depois do 2º `CHANGES_REQUESTED`, se o construtor errou o que a spec já diz, o coordenador pode subir o tier para o 3º ciclo (registre a decisão; a contagem segue em `cycle:3`). **No 4º ciclo**, marque `needs-human` como de costume e não relance ninguém. A única decisão delegada é reespecificar: um PR de spec com uma tarefa nova (`<ID>` novo, issue nova, contagem própria), revisado como qualquer PR; quando ele entra, feche o PR antigo com `Decisão delegada: reespecificado em <nova tarefa>`. Nunca há merge sem `REVIEW: APPROVED`.
+   Se o head mudou (o merge recusa), refaça as verificações do zero. PR empilhado: antes de apagar o branch base, `gh pr edit <próximo> --base main`.
+5. **Ciclos.** Com delegação, o label acompanha o `Cycle:` do PR: passe a issue de `cycle:0` para `cycle:1` **antes** da 1ª construção e suba um a cada `CHANGES_REQUESTED`, antes de relançar o construtor. Depois do 2º `CHANGES_REQUESTED`, se o construtor errou o que a spec já diz, o coordenador pode subir o tier para o 3º ciclo (registre a decisão; a contagem segue em `cycle:3`). **No 3º `CHANGES_REQUESTED`** (a issue já em `cycle:3`), registre a decisão, troque `cycle:3` por `needs-human` e não relance ninguém: são no máximo três construções e três revisões (FR8). A única decisão delegada é reespecificar: um PR de spec com uma tarefa nova (`<ID>` novo, issue nova, contagem própria), revisado como qualquer PR; quando ele entra, feche o PR antigo com `Decisão delegada: reespecificado em <nova tarefa>`. Nunca há merge sem `REVIEW: APPROVED`.
 6. **Depois do merge.** O coordenador atualiza `.fabrica/levels.md` (concordância quando seguiu o revisor) e propõe as linhas do LEARNINGS; mudanças na fábrica seguem o fluxo normal da fábrica (tarefa, issue, revisor).
 7. **Continua com o dono:** segredos e dados reais (FNF1, FNF2, FF2-7), subir de nível, gastos novos e mudar a delegação. A cada 5 PRs mergeados por delegação, o coordenador lista os números no chat para a auditoria do dono (FRK1); se o dono discordar, `Dono delegado: não` e `Concordâncias seguidas: 0`.
 

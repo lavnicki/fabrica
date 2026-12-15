@@ -50,6 +50,8 @@ def _runner(**over: object):  # type: ignore[no-untyped-def]
         for key, mark in (("runs", "/check-runs"), ("reviews", "/reviews")):
             if mark in args[-1]:
                 pages = state[key]
+                if isinstance(pages, str):  # resposta bruta, como o `gh` devolveria
+                    return pages
                 return json.dumps(pages if todas else pages[:1])  # type: ignore[index]
         pull = state["pull"]
         return json.dumps(pull(calls) if callable(pull) else pull)
@@ -116,6 +118,9 @@ def _review(**kw: object) -> list[list[object]]:
         ({"view": {"headRefOid": None, "labels": []}}, "headRefOid"),
         ({"pull": {"body": "Builder: claude/opus"}}, "head.sha"),
         ({"pull": {**PULL, "head": {}}}, "head.sha"),
+        ({"pull": {**PULL, "head": {"sha": "abc1234"}}}, "head.sha"),
+        ({"pull": {**PULL, "head": {"sha": "z" * 40}}}, "head.sha"),
+        ({"reviews": "[" * 5000 + "]" * 5000}, "reviews"),
         ({"pull": {**PULL, "body": 3}}, "body"),
         ({"pull": {"head": {"sha": SHA}}}, "body"),
         ({"pull": lambda calls: PULL if len(calls) < 6 else {"head": {"sha": SHA}}}, "body"),
@@ -158,5 +163,14 @@ def test_aprovacao_revogada_na_segunda_pagina_bloqueia_pelo_g3(
 ) -> None:
     pede = {**REVIEW, "body": PEDE, "submitted_at": "2026-12-15T11:00:00Z"}
     code, out, err = _run(capsys, reviews=[[REVIEW], [pede]])
+    assert (code, out) == (1, "")
+    assert "G3: sem review cruzado aprovado no commit atual" in err
+
+
+def test_builder_trocado_durante_a_conferencia_bloqueia_pelo_g3(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    revisor = {**PULL, "body": "Builder: codex/gpt-6"}
+    code, out, err = _run(capsys, pull=lambda calls: PULL if len(calls) < 6 else revisor)
     assert (code, out) == (1, "")
     assert "G3: sem review cruzado aprovado no commit atual" in err

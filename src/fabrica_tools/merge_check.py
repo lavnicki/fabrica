@@ -240,7 +240,7 @@ def run(args: argparse.Namespace, runner: GhRunner = default_runner) -> int:
         stage = "reviews"
         comments = fetch_reviews(args.repo, args.pr, runner)
         stage = "PR (releitura do head)"
-        _, head_after = fetch_pr(args.repo, args.pr, runner)
+        body_after, head_after = fetch_pr(args.repo, args.pr, runner)
     except ReadError as error:
         print(f"merge-check: falha ao ler {stage}: {error}", file=sys.stderr)
         return 2
@@ -251,12 +251,14 @@ def run(args: argparse.Namespace, runner: GhRunner = default_runner) -> int:
         TypeError,
         AttributeError,
         ValueError,
+        RecursionError,
+        ArithmeticError,
     ):
         print(f"merge-check: falha ao ler {stage}", file=sys.stderr)
         return 2
     review = review_gate.evaluate(pr_body, comments, sha)
-    if not sha == head == head_after:
-        review = GateResult(False, "o head mudou durante a conferência")
+    if not sha == head == head_after or pr_body != body_after:
+        review = GateResult(False, "o head ou o corpo do PR mudou durante a conferência")
     result = evaluate(policy, sha, labels, checks, review)
     if not result.ok:
         print(f"merge-check: {result.reason}", file=sys.stderr)

@@ -148,11 +148,11 @@
   - files: criar `src/fabrica_tools/merge_check.py`, `tests/test_merge_check.py`; editar `src/fabrica_tools/cli.py` e `tests/test_smoke.py` (registrar `merge-check`) e `specs/fabrica/tasks.md` (só esta entrada e a contagem por tier)
   - inputs/outputs:
     - `fabrica merge-check --repo OWNER/NAME --pr N`: imprime **só** o SHA liberado no stdout e devolve 0; bloqueia com 1; falha de leitura dá 2.
-    - Política: o `.fabrica/levels.md` **da branch padrão** (API), nunca o do PR. `Nível atual`, `Dono delegado` (`sim` ou `não`) e `Checks obrigatórios: G1=a, b; G2=...; G3=...; G4=...` têm de aparecer **uma vez** cada e ser válidos; senão, bloqueia.
-    - Bloqueia com: SHA fora de 40 hex; sem delegação; nível 2 sem o label `level-2`; `review-gate` reprovado no commit ou head mudado durante a conferência; gate sem configuração ou com `<...>`; `check local` (ainda não suportado; F-T16); check ausente, pendente ou reprovado em **qualquer** execução desse commit (`check-runs?filter=all`, todas as páginas; nome comparado literalmente).
+    - Política: o `.fabrica/levels.md` **da branch padrão** (API), nunca o do PR. `Nível atual`, `Dono delegado` (`sim` ou `não`) e `Checks obrigatórios: G1=a, b; G2=...; G3=...; G4=...` têm de aparecer **uma vez** cada e ser válidos (nível de 0 a 3, como no FR6; em `Checks obrigatórios`, cada trecho `Gx=nomes` com `Gx` em G1–G4, sem repetir gate, sem trecho malformado nem lista vazia); senão, bloqueia.
+    - Bloqueia com: SHA fora de 40 hex; sem delegação; nível 2 sem o label `level-2`; `review-gate` reprovado no commit ou head mudado durante a conferência (o head é lido de novo **depois** da última página de reviews); gate sem configuração ou com `<...>`; `check local` (ainda não suportado; F-T16); check ausente, pendente ou reprovado em **qualquer** execução desse commit (`check-runs?filter=all`, todas as páginas; nome comparado literalmente).
   - follow: spec, FR12; `review_gate.py` (reuso de `fetch`/`evaluate`)
   - do not touch: os demais arquivos de `src/`
-  - done when: os testes cobrem cada bloqueio, a liberação, a política duplicada ou sem `Nível atual`, a delegação revogada na branch padrão, uma reexecução verde junto de uma falha ou de um check pendente em páginas distintas e o stdout só com o SHA — test: `pytest tests/test_merge_check.py -q && python scripts/check.py`
+  - done when: os testes cobrem cada bloqueio, a liberação, a política duplicada, sem `Nível atual` ou com nível inexistente, gate repetido ou trecho malformado, o head que muda antes ou durante a leitura dos reviews, a delegação revogada na branch padrão, uma reexecução verde junto de uma falha ou de um check pendente em páginas distintas (o simulador só entrega as páginas seguintes com `--paginate --slurp`) e o stdout só com o SHA — test: `pytest tests/test_merge_check.py -q && python scripts/check.py`
 
 ## Contagem por tier
 - light: 2 (F-T1, F-T10)

@@ -13,6 +13,7 @@ from fabrica_tools import review_gate
 from fabrica_tools.review_gate import GateResult, GhRunner, default_runner
 
 GATES = ("G1", "G2", "G3", "G4")
+LEVELS = ("0", "1", "2", "3")
 LOCAL = "check local"
 LEVELS_PATH = ".fabrica/levels.md"
 _SHA = re.compile(r"^[0-9a-fA-F]{40}$")
@@ -35,20 +36,21 @@ def _single(text: str, key: str) -> str | None:
 
 
 def parse_levels(text: str) -> Levels:
-    """Lê, sem ambiguidade, `Nível atual`, `Dono delegado` e `Checks obrigatórios`."""
+    """Lê, sem ambiguidade, `Nível atual` (0-3, FR6), `Dono delegado` e `Checks obrigatórios`."""
     level, delegated = _single(text, "Nível atual"), _single(text, "Dono delegado")
     checks = _single(text, "Checks obrigatórios")
-    if level is None or not level.isdigit():
-        return Levels(0, False, {}, "'Nível atual' ausente, repetido ou inválido")
+    if level not in LEVELS:
+        return Levels(0, False, {}, "'Nível atual' ausente, repetido ou fora de 0-3")
     if delegated not in ("sim", "não"):
         return Levels(int(level), False, {}, "'Dono delegado' ausente, repetido ou inválido")
     required: dict[str, tuple[str, ...]] = {}
     for part in (checks or "").split(";"):
         gate, sep, names = part.partition("=")
-        if sep:
-            required[gate.strip().upper()] = tuple(
-                name.strip() for name in names.split(",") if name.strip()
-            )
+        gate = gate.strip().upper()
+        values = tuple(name.strip() for name in names.split(",") if name.strip())
+        if not sep or gate not in GATES or gate in required or not values:
+            return Levels(int(level), False, {}, f"'Checks obrigatórios' malformado: {part!r}")
+        required[gate] = values
     return Levels(int(level), delegated == "sim", required)
 
 
@@ -125,11 +127,12 @@ def run(args: argparse.Namespace, runner: GhRunner = default_runner) -> int:
         levels = fetch_levels(args.repo, runner)
         sha, labels, checks = fetch_state(args.repo, args.pr, runner)
         pr_body, comments, head = review_gate.fetch(args.repo, args.pr, runner)
+        _, head_after = review_gate.fetch_pr(args.repo, args.pr, runner)
     except (OSError, subprocess.CalledProcessError, KeyError, ValueError) as error:
         print(f"merge-check: falha ao ler o estado: {error}", file=sys.stderr)
         return 2
     review = review_gate.evaluate(pr_body, comments, sha)
-    if head != sha:
+    if not sha == head == head_after:
         review = GateResult(False, "o head mudou durante a conferência")
     result = evaluate(levels, sha, labels, checks, review)
     if not result.ok:

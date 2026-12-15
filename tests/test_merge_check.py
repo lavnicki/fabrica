@@ -52,6 +52,11 @@ def test_libera_e_nivel_2_com_label() -> None:
         (LEVELS.replace("G4=size", "G4=<nome>"), "G4"),
         (LEVELS.replace("; G4=size", ""), "G4"),
         (LEVELS.replace("G1=unit tests", "G1=check local"), "F-T16"),
+        (LEVELS.replace("Nível atual: 1", "Nível atual: 99"), "Nível atual"),
+        (LEVELS.replace("G1=unit tests;", "G1=check local; G1=unit tests;"), "malformado"),
+        (LEVELS.replace("G1=unit tests;", "G1=unit tests; lixo;"), "malformado"),
+        (LEVELS.replace("G1=unit tests;", "G1=unit tests; G9=x;"), "malformado"),
+        (LEVELS.replace("G1=unit tests;", "G1=;"), "malformado"),
     ],
 )
 def test_politica_bloqueia(levels: str, motivo: str) -> None:
@@ -89,7 +94,8 @@ def _runner(sha: str, levels: str = LEVELS, runs: list[list[dict[str, str]]] | N
         if args[-1].endswith("levels.md"):
             return levels
         if "/check-runs" in args[-1]:
-            return json.dumps([{"check_runs": page} for page in pages])
+            todas = "--paginate" in args and "--slurp" in args
+            return json.dumps([{"check_runs": page} for page in (pages if todas else pages[:1])])
         if args[-1].endswith("/reviews"):
             body = "REVIEW: APPROVED\nReviewer: codex/gpt-6\nCycle: 1"
             item = {"user": {"login": "r"}, "submitted_at": "2026-12-15T10:00:00Z"}
@@ -134,3 +140,28 @@ def test_falha_ao_ler_a_politica_da_2() -> None:
         return base(args)
 
     assert merge_check.run(_args(), runner) == 2
+
+
+def test_nivel_inexistente_bloqueia_mesmo_com_label() -> None:
+    levels = parse_levels(LEVELS.replace("Nível atual: 1", "Nível atual: 99"))
+    assert not decide(levels=levels, labels=["level-2"]).ok
+
+
+@pytest.mark.parametrize("quando", ["antes", "durante"])
+def test_head_mudou_na_leitura_dos_reviews_bloqueia(
+    quando: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    base, novo = _runner(SHA), "b" * 40
+    leu_reviews = False
+
+    def runner(args: list[str]) -> str:
+        nonlocal leu_reviews
+        if args[-1].endswith("/reviews"):
+            leu_reviews = True
+        mudou = quando == "antes" or leu_reviews
+        if args[-1].endswith("/pulls/1") and mudou:
+            return json.dumps({"body": "Builder: claude/opus", "head": {"sha": novo}})
+        return base(args)
+
+    assert merge_check.run(_args(), runner) == 1
+    assert capsys.readouterr().out == ""

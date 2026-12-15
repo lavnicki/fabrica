@@ -143,19 +143,23 @@
   - do not touch: `LEARNINGS.md`
   - done when: testes com 3 comentários de exemplo (aprovado sem achados, mudanças com blocker, comentário fora do formato) — test: `pytest tests/test_collect_learnings.py -q`
 
-- [ ] **F-T12 Dono delegado** — covers [FR12, FR6, FR8, FF2-9] — tier: strong — (depends on F-T8)
+- [ ] **F-T13 Dono delegado (reespecificação da F-T12)** — covers [FR12, FR6, FR8, FF2-9] — tier: strong — (depends on F-T8)
+  - Substitui a F-T12 (PR #9, `needs-human` no 3º ciclo, 2026-12-15): os achados dos três ciclos viraram requisitos abaixo.
   - files: editar `specs/fabrica/spec.md`, `specs/fabrica/design.md`, `specs/fabrica/tasks.md`, `runbook-orca.md`, `templates/levels.md`
   - inputs/outputs:
     - `spec.md`: FR12 (o que o coordenador decide, a política do 4º ciclo, o medidor sem leitura, o que continua só do dono) e FF2-9.
     - `design.md`: nota em "Fluxo por nível", campo `Dono delegado` em "Registro de nível" e risco FRK7.
     - `runbook-orca.md`: seção "Dono delegado" com os comandos (merge, `needs-human` com decisão, retomada após limite) e onde cada passo dos níveis 0–2 muda.
-    - `templates/levels.md`: linha `Dono delegado: não`.
+    - `templates/levels.md`: linhas `Dono delegado: não` e `Checks obrigatórios:` (nomes dos checks do CI que provam G1–G4 no produto; G1 sem CI = `check local`).
+    - O merge delegado é um único bloco encadeado com `&&` (SHA válido → `$FABRICA review-gate` → checks obrigatórios aprovados no head → registro → `gh pr merge --match-head-commit`), que para na primeira falha.
+    - O medidor vale também antes de a sessão principal iniciar uma construção; o Claude, sem leitura, exige a confirmação do dono, válida até a renovação da janela que ele informar.
+    - A retomada após limite no nível 2 faz um novo dispatch da mesma tarefa para o terminal substituto.
   - follow: spec, FR12; design, "Fluxo por nível"
   - do not touch: `src/`, `actions/`, `LEARNINGS.md`
-  - done when: o runbook descreve o fluxo com delegação sem contradizer FR6–FR8; o template tem o campo; `python scripts/check.py` passa — test: `python scripts/check.py`
+  - done when: o runbook descreve o fluxo com delegação sem contradizer FR6–FR8; o bloco de merge, executado no Git Bash com o review reprovado, um check obrigatório ausente ou pendente, ou o comentário falhando, não chega ao `gh pr merge`; o template tem os dois campos; `python scripts/check.py` passa — test: `python scripts/check.py`
 
 ## Contagem por tier
 - light: 2 (F-T1, F-T10)
 - standard: 7 (F-T2, F-T4, F-T5, F-T6, F-T7, F-T8, F-T11)
-- strong: 2 (F-T3, F-T12)
+- strong: 2 (F-T3, F-T13; a F-T12 foi reespecificada na F-T13)
 - human: 1 (F-T9)

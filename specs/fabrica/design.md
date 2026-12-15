@@ -168,7 +168,7 @@ As **flags exatas** da CLI do Orca entram no `runbook-orca.md` (tarefa F-T7), ve
 - No fim do mês do Codex: resumo no topo do LEARNINGS com a taxa de acerto por executor e tipo de tarefa, e a decisão de FQ3 registrada em ADR.
 
 ## Registro de nível (FR6)
-``.fabrica/levels.md` (no produto)` guarda o nível atual, a data de cada mudança, o motivo e um contador de "PRs seguidos em que o dono concordou com o revisor" (zera a cada discordância; sobe para o nível 2 em 10). Regressão em produção vinda de PR auto-aprovado → desce um nível, com uma linha no registro. Também guarda `Dono delegado: sim | não` (FR12), com a data da decisão no histórico; PR mergeado por delegação conta como concordância quando o coordenador seguiu o revisor.
+``.fabrica/levels.md` (no produto)` guarda o nível atual, a data de cada mudança, o motivo e um contador de "PRs seguidos em que o dono concordou com o revisor" (zera a cada discordância; sobe para o nível 2 em 10). Regressão em produção vinda de PR auto-aprovado → desce um nível, com uma linha no registro. Também guarda `Dono delegado: sim | não` e `Checks obrigatórios` (FR12), com a data da decisão no histórico; PR mergeado por delegação conta como concordância quando o coordenador seguiu o revisor.
 
 ## Custo
 Tudo dentro das assinaturas (Claude, ChatGPT) e do free tier do GitHub Actions (repositório privado: 2.000 min/mês. Estimativa: ~6 min por PR × ~60 PRs/mês ≈ 360 min). Sem API paga.

@@ -5,6 +5,8 @@ Nível atual: 0
 
 Dono delegado: não
 
+Checks obrigatórios: size, review
+
 ## Histórico
 
 | Data | De | Para | Motivo |

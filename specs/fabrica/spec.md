@@ -72,6 +72,14 @@ Como dono, quero ligar a autonomia por níveis, com critério objetivo para subi
 - **Dado** um nível, **quando** o critério de subida é atingido, **então** a subida é decisão registrada do dono (não automática).
 - **Dado** uma regressão (bug em produção vindo de PR auto-aprovado), **quando** detectada, **então** a fábrica desce um nível até a causa virar gate ou checklist.
 
+**FR12 — Dono delegado**
+Como dono, quero poder delegar as minhas decisões do dia a dia à sessão principal, para a fábrica andar sem eu aprovar cada passo, sem afrouxar gates nem limites.
+- **Dado** um produto com `Dono delegado: sim` em `.fabrica/levels.md` (decisão registrada do dono, com data), **quando** o fluxo pede uma decisão do dono, **então** a sessão principal (coordenador) decide em nome dele e registra a decisão no PR ou na issue com o prefixo `Decisão delegada:`.
+- **Dado** a delegação, **quando** um PR tem G1–G4 verdes e `REVIEW: APPROVED` do revisor no head, **então** o coordenador faz o merge (merge commit, `gh pr merge --merge`) em qualquer nível.
+- **Dado** a delegação, **quando** uma tarefa chega ao 4º ciclo (FR8), **então** ela recebe `needs-human` e o coordenador decide, com o motivo no PR: (a) **reespecificar** (FRK4) se o revisor aponta falhas na própria tarefa; (b) **subir o tier** (FR11) se o construtor erra o que a spec já diz; (c) **aceitar** só se os achados novos forem de outras tarefas ou casos fora do escopo, sem regressão das correções anteriores, cada um virando uma issue de follow-up. Aceitar com G3 vermelho exige o merge com `--admin` e a linha `Decisão delegada: aceito sem APPROVED` no PR.
+- **Dado** a delegação, **quando** o uso da janela não pode ser lido (FQ2), **então** o coordenador segue e só pausa quando um agente informa que bateu o limite, retomando sozinho depois do horário informado.
+- **Dado** a delegação, **então** continuam **só** do dono: segredos e dados reais (FNF1, FNF2, FF2-7), subir de nível (FF2-4), gastos novos (ex.: FQ7) e mudar a própria delegação. Ele audita 1 em 5 PRs mergeados por delegação (FRK1); discordância zera as concordâncias e revoga a delegação até ele religá-la.
+
 **FR7 — Gates automáticos** (obrigatórios antes do nível 2)
 - **G1**: testes unitários e de integração, lint e type check no CI. Merge bloqueado se falhar.
 - **G2**: testes de contrato do conector de dados com **dados fictícios** e nunca com dados reais.
@@ -134,4 +142,5 @@ Como dono, quero que o conhecimento fique no repositório, não na ferramenta.
 | FF2-4 | Subir de nível é decisão registrada do dono. Regressão desce um nível |
 | FF2-5 | Erro recorrente (≥ 3x) no LEARNINGS vira checklist ou lint/teste |
 | FF2-6 | A fábrica vive num repositório próprio (`fabrica`). Cada produto mantém só uma camada fina (AGENTS.md, permissões, CI do produto, chamada aos gates da fábrica por versão fixa) |
+| FF2-9 | Dono delegado (FR12): opcional por produto, registrado em `.fabrica/levels.md`. Não muda nível, gates nem limites; muda só quem toma as decisões do dono no fluxo (2026-12-15, pedido do dono no `app-financas`) |
 | FF2-7 | Exceção à FNF1: o bootstrap de infraestrutura (contas, projeto GCP, OAuth, Supabase, Pluggy, Resend) é feito pela **sessão principal** com o dono aprovando cada comando. Valores de segredos são digitados pelo dono no próprio terminal, nunca vistos pelo agente. Workers da fábrica continuam sem acesso |

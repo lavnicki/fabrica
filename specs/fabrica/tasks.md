@@ -143,8 +143,19 @@
   - do not touch: `LEARNINGS.md`
   - done when: testes com 3 comentários de exemplo (aprovado sem achados, mudanças com blocker, comentário fora do formato) — test: `pytest tests/test_collect_learnings.py -q`
 
+- [ ] **F-T12 Dono delegado** — covers [FR12, FR6, FR8, FF2-9] — tier: strong — (depends on F-T8)
+  - files: editar `specs/fabrica/spec.md`, `specs/fabrica/design.md`, `specs/fabrica/tasks.md`, `runbook-orca.md`, `templates/levels.md`
+  - inputs/outputs:
+    - `spec.md`: FR12 (o que o coordenador decide, a política do 4º ciclo, o medidor sem leitura, o que continua só do dono) e FF2-9.
+    - `design.md`: nota em "Fluxo por nível", campo `Dono delegado` em "Registro de nível" e risco FRK7.
+    - `runbook-orca.md`: seção "Dono delegado" com os comandos (merge, `needs-human` com decisão, retomada após limite) e onde cada passo dos níveis 0–2 muda.
+    - `templates/levels.md`: linha `Dono delegado: não`.
+  - follow: spec, FR12; design, "Fluxo por nível"
+  - do not touch: `src/`, `actions/`, `LEARNINGS.md`
+  - done when: o runbook descreve o fluxo com delegação sem contradizer FR6–FR8; o template tem o campo; `python scripts/check.py` passa — test: `python scripts/check.py`
+
 ## Contagem por tier
 - light: 2 (F-T1, F-T10)
 - standard: 7 (F-T2, F-T4, F-T5, F-T6, F-T7, F-T8, F-T11)
-- strong: 1 (F-T3)
+- strong: 2 (F-T3, F-T12)
 - human: 1 (F-T9)

@@ -131,6 +131,8 @@ Regras: o revisor **nunca** usa a mesma sessão do construtor nem herda o contex
 | Merge | Dono | Dono (anota se concordou com o revisor) | Auto-merge do GitHub se G1–G4 verdes e label `level-2` |
 | Registrar no LEARNINGS | Dono | Revisor + dono | Revisor; dono revisa semanalmente |
 
+Com **dono delegado** (FR12), toda célula "Dono" acima, exceto segredos e subir de nível, passa a ser do coordenador (sessão principal), que registra cada decisão como `Decisão delegada:` no PR. O merge continua dependendo de G1–G4 e de `REVIEW: APPROVED`, salvo a aceitação no 4º ciclo prevista no FR12.
+
 As **flags exatas** da CLI do Orca entram no `runbook-orca.md` (tarefa F-T7), verificadas com `orca agent-context` e `orca <cmd> --help`, sem suposição.
 
 ## Gates (FR7)
@@ -166,7 +168,7 @@ As **flags exatas** da CLI do Orca entram no `runbook-orca.md` (tarefa F-T7), ve
 - No fim do mês do Codex: resumo no topo do LEARNINGS com a taxa de acerto por executor e tipo de tarefa, e a decisão de FQ3 registrada em ADR.
 
 ## Registro de nível (FR6)
-``.fabrica/levels.md` (no produto)` guarda o nível atual, a data de cada mudança, o motivo e um contador de "PRs seguidos em que o dono concordou com o revisor" (zera a cada discordância; sobe para o nível 2 em 10). Regressão em produção vinda de PR auto-aprovado → desce um nível, com uma linha no registro.
+``.fabrica/levels.md` (no produto)` guarda o nível atual, a data de cada mudança, o motivo e um contador de "PRs seguidos em que o dono concordou com o revisor" (zera a cada discordância; sobe para o nível 2 em 10). Regressão em produção vinda de PR auto-aprovado → desce um nível, com uma linha no registro. Também guarda `Dono delegado: sim | não` (FR12), com a data da decisão no histórico; PR mergeado por delegação conta como concordância quando o coordenador seguiu o revisor.
 
 ## Custo
 Tudo dentro das assinaturas (Claude, ChatGPT) e do free tier do GitHub Actions (repositório privado: 2.000 min/mês. Estimativa: ~6 min por PR × ~60 PRs/mês ≈ 360 min). Sem API paga.
@@ -220,4 +222,5 @@ Tudo dentro das assinaturas (Claude, ChatGPT) e do free tier do GitHub Actions (
 | FRK3 | O loop queima a janela da assinatura | G6 (máx. 3 ciclos) + pausa em 80% | Coordenador |
 | FRK4 | Tarefas vagas geram retrabalho | FM4 acima de 3 ciclos médios → reespecificar as tarefas no main | Dono |
 | FRK6 | Produto e fábrica divergem de versão (templates copiados ficam velhos) | `.fabrica/version` + cabeçalho de versão nos arquivos copiados; `fabrica_tools` ganha um `check-templates` quando houver 2º produto | Dono |
+| FRK7 | Com dono delegado, o coordenador aceita PRs ruins para destravar a fila | Aceitar no 4º ciclo só nos casos do FR12 (c), com issue por achado; auditoria de 1 em 5 pelo dono; discordância revoga a delegação | Dono |
 | FRK5 | A cota de CI acaba | Cache de pip/uv, testes de isolamento só quando `db/` ou `migrations/` mudam (paths filter), e monitorar | Fábrica |

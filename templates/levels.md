@@ -3,6 +3,8 @@
 
 Nível atual: 0
 
+Dono delegado: não
+
 ## Histórico
 
 | Data | De | Para | Motivo |
@@ -12,4 +14,4 @@ Nível atual: 0
 
 Concordâncias seguidas: 0
 
-Conta os PRs seguidos em que o dono concordou com o revisor. Zera a cada discordância. Chegando a 10, o dono pode decidir subir ao nível 2. Regressão em produção vinda de PR auto-aprovado desce um nível, com uma linha no histórico.
+Conta os PRs seguidos em que o dono concordou com o revisor. Zera a cada discordância. Chegando a 10, o dono pode decidir subir ao nível 2. Com `Dono delegado: sim` (FR12), a sessão principal toma as decisões do dono no fluxo e as registra como `Decisão delegada:`; subir de nível, segredos e gastos continuam com o dono. Regressão em produção vinda de PR auto-aprovado desce um nível, com uma linha no histórico.

@@ -275,6 +275,29 @@ Antes de tudo: `orca skills get orchestration` (o guia da versão instalada) e `
 
 O dono está no GitHub Free: em repositório privado não há proteção de branch nem auto-merge; o nível 2 exige decidir antes entre GitHub Pro, repositório público ou merge feito por workflow (FQ7). `gh pr merge --auto` existe na CLI (verificado no `--help`), mas só funciona onde o repositório permite auto-merge. Sem essa decisão, no nível 2 o coordenador deixa o PR pronto e o dono faz o merge.
 
+## Dono delegado (FR12)
+
+Vale em qualquer nível, quando `<produto>/.fabrica/levels.md` diz `Dono delegado: sim` (o dono registra a data no Histórico). A sessão principal vira o coordenador e faz, **sem perguntar**, tudo que nos níveis 0–2 é do dono. O resto do runbook não muda: issue por `task-to-issue`, labels `cycle:n`, construtor pelo tier (`executors.md`), revisor numa sessão nova, publicar o parecer, máximo de 3 ciclos.
+
+O que muda em cada passo:
+
+1. **Medidor (G6).** Não há leitura por CLI (FQ2). O coordenador segue e só pausa quando um agente mostra que bateu o limite (`orca terminal read` com "usage limit" ou "rate limit"). Ele anota o horário de retomada que o agente informa e relança o mesmo passo depois desse horário. No aviso "Switch to ...?" do Codex, responda `2` (manter o modelo do `executors.md`).
+2. **Merge.** Com G1–G4 verdes e `REVIEW: APPROVED` no head:
+   ```bash
+   gh pr merge <n> --repo <dono>/<produto> --merge
+   ```
+   PR empilhado: antes de apagar o branch base, `gh pr edit <próximo> --base main`.
+3. **4º ciclo.** Marque `needs-human` como de costume e decida pelo FR12, deixando o motivo no PR:
+   ```bash
+   gh issue edit "$N" --repo <dono>/<produto> --add-label needs-human --remove-label cycle:3
+   gh pr comment <n> --repo <dono>/<produto> --body "Decisão delegada: <reespecificar | subir tier | aceito sem APPROVED> — <motivo>"
+   ```
+   - Reespecificar: PR de spec com a tarefa nova; o PR de código fica parado até ela entrar.
+   - Subir tier: relance o construtor no tier seguinte e recomece em `cycle:1`.
+   - Aceitar: só se os achados novos são de outras tarefas ou fora do escopo, sem regressão. Abra uma issue por achado e faça o merge com `gh pr merge <n> --merge --admin` (G3 fica vermelho; o comentário acima é o registro).
+4. **Depois do merge.** O coordenador atualiza `.fabrica/levels.md` (concordância quando seguiu o revisor) e propõe as linhas do LEARNINGS; o PR na fábrica também é dele, pelo fluxo normal da fábrica (tarefa, issue, revisor).
+5. **Continua com o dono:** segredos e dados reais (FNF1, FNF2, FF2-7), subir de nível, gastos novos e mudar a delegação. A cada 5 PRs mergeados por delegação, o coordenador lista os números no chat para a auditoria do dono (FRK1); se o dono discordar, `Dono delegado: não` e `Concordâncias seguidas: 0`.
+
 ## Rotina semanal: LEARNINGS (F-T11)
 
 Uma vez por semana, na pasta da fábrica, em cada produto:

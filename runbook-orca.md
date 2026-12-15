@@ -279,9 +279,9 @@ O dono está no GitHub Free: em repositório privado não há proteção de bran
 
 Vale em qualquer nível, quando o `.fabrica/policy.toml` **da branch padrão** do produto diz `delegated_owner = true` (decisão do dono, com data no Histórico do `levels.md`). A sessão principal vira o coordenador e toma, **sem perguntar**, as decisões que nos níveis 0–2 são do dono. Gates, teto de ciclos e teto de uso **não mudam**. O resto do runbook também não: issue por `task-to-issue`, labels `cycle:n`, construtor pelo tier (`executors.md`), revisor numa sessão nova, publicar o parecer.
 
-**Política.** O `.fabrica/policy.toml` (modelo em `templates/policy.toml`) é o que a máquina lê; o `levels.md` continua sendo o registro para pessoas. Os dois mudam juntos, no mesmo PR, e só por decisão do dono: `level` igual a `Nível atual`; `delegated_owner`; e, em `[checks]`, os nomes **exatos** dos check runs do CI que provam cada gate G1–G4 (G1 e G2 precisam rodar no CI do produto; sem eles, o merge delegado fica bloqueado).
+**Política.** O `.fabrica/policy.toml` (modelo em `templates/policy.toml`) é o que a máquina lê; o `levels.md` continua sendo o registro para pessoas. Toda mudança de política é decisão do dono e muda os dois arquivos no mesmo PR (com a linha no Histórico do `levels.md`); só o contador `Concordâncias seguidas` o coordenador atualiza sozinho (passo 6): `level` igual a `Nível atual`; `delegated_owner`; e, em `[checks]`, os nomes **exatos** dos check runs do CI que provam cada gate G1–G4 (G1 e G2 precisam rodar no CI do produto; sem eles, o merge delegado fica bloqueado).
 
-**G3 no CI.** O `merge-check` exige que **todas** as execuções de cada check do commit estejam aprovadas. Por isso o job do G3 (`review` no `pr-gates.yml`) só pode rodar **depois** do parecer: no `pr-gates.yml` do produto, o job `review` tem `if: github.event_name == 'pull_request_review'` (já no modelo da fábrica). Se o revisor pedir mudança e depois aprovar **o mesmo commit**, a execução reprovada continua lá e o `merge-check` bloqueia: faça um commit novo (o construtor corrige; sem correção, um commit vazio) e peça o parecer de novo. Nunca tire o G3 de `[checks]`.
+**G3 no CI.** O `merge-check` exige que **todas** as execuções de cada check do commit estejam aprovadas (`skipped` também reprova). Por isso o check do G3 (`review`) só pode nascer **depois** do parecer: ele fica num workflow próprio, `templates/review-gate.yml`, disparado só por `pull_request_review`; o `pr-gates.yml` fica só com o `size`. Sequência esperada: abrir o PR ou fazer push → só `size` roda; publicar o parecer → `review` roda nesse commit; novo push → o commit novo fica sem `review` até o próximo parecer (o `merge-check` bloqueia). Se o revisor pedir mudança e depois aprovar **o mesmo commit**, a execução reprovada continua lá: faça um commit novo (o construtor corrige; sem correção, um commit vazio) e peça o parecer de novo. Nunca tire o G3 de `[checks]`.
 
 **Registro.** Toda decisão delegada vira um comentário **antes** de ser executada, no PR ou, se ele ainda não existe, na issue. Se o comentário falhar, a decisão não é executada:
 
@@ -298,12 +298,13 @@ O que muda em cada passo:
    CONTAS=$(ls -d "$APPDATA"/orca/codex-accounts/*/home); [ "$(echo "$CONTAS" | wc -l)" -eq 1 ] || echo "mais de uma conta: pare e confirme com o dono"
    F=$(ls -t "$CONTAS"/sessions/*/*/*/*.jsonl | head -1)
    python - "$F" <<'EOF'
-   import json, sys, time
+   import json, math, sys, time
    last = None
    for line in open(sys.argv[1], encoding="utf-8"):
        try:
            ev = json.loads(line)
-       except ValueError:
+       except ValueError:  # linha ilegível (ex.: truncada): invalida a amostra anterior
+           last = None
            continue
        p = ev.get("payload") if isinstance(ev, dict) else None
        if isinstance(p, dict) and p.get("type") == "token_count":
@@ -311,8 +312,9 @@ O que muda em cada passo:
    now, ok = time.time(), True
    for name in ("primary", "secondary"):
        w = last.get(name) if isinstance(last, dict) else None
-       if not (isinstance(w, dict) and type(w.get("used_percent")) in (int, float)
-               and type(w.get("resets_at")) is int):  # bool não vale
+       u = w.get("used_percent") if isinstance(w, dict) else None
+       if not (type(u) in (int, float) and math.isfinite(u) and u >= 0
+               and type(w.get("resets_at")) is int):  # bool, negativo e NaN não valem
            sys.exit("sem leitura válida: pare e pergunte ao dono")
        print(name, w["used_percent"], w["resets_at"])
        ok = ok and (w["used_percent"] < 80 or w["resets_at"] <= now)

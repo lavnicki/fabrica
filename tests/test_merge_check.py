@@ -195,15 +195,50 @@ def test_pagina_de_checks_invalida_da_2(pagina: object, capsys: pytest.CaptureFi
     assert capsys.readouterr().out == ""
 
 
-def test_review_sem_autor_da_2(capsys: pytest.CaptureFixture[str]) -> None:
+_APROVADO = "REVIEW: APPROVED\nReviewer: codex/gpt-6\nCycle: 1"
+_REVIEW = {"user": {"login": "r"}, "submitted_at": "2026-12-15T10:00:00Z", "body": _APROVADO}
+
+
+@pytest.mark.parametrize(
+    "review",
+    [
+        {**_REVIEW, "user": None},
+        {**_REVIEW, "user": {"login": None}},
+        {**_REVIEW, "user": {"login": "  "}},
+        {**_REVIEW, "user": {}},
+        {**_REVIEW, "submitted_at": 123},
+        {**_REVIEW, "submitted_at": "ontem"},
+        {**_REVIEW, "body": 7},
+        {**_REVIEW, "commit_id": 5},
+    ],
+)
+def test_review_invalido_da_2(
+    review: dict[str, object], capsys: pytest.CaptureFixture[str]
+) -> None:
     base = _runner(SHA)
 
     def runner(args: list[str]) -> str:
         if args[-1].endswith("/reviews"):
-            body = "REVIEW: APPROVED\nReviewer: codex/gpt-6\nCycle: 1"
-            item = {"user": None, "submitted_at": "2026-12-15T10:00:00Z", "commit_id": SHA}
-            return json.dumps([[{**item, "body": body}]])
+            return json.dumps([[{"commit_id": SHA, **review}]])
         return base(args)
 
     assert merge_check.run(_args(), runner) == 2
+    assert capsys.readouterr().out == ""
+
+
+@pytest.mark.parametrize(
+    "extra",
+    ["  Dono delegado: não", "\tDono delegado: sim", "dono delegado: não", "Dono delegado : não"],
+)
+def test_declaracao_repetida_com_recuo_ou_caixa_bloqueia(
+    extra: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    levels = LEVELS.replace("Dono delegado: sim\n", f"Dono delegado: sim\n{extra}\n")
+    assert merge_check.run(_args(), _runner(SHA, levels)) == 1
+    assert capsys.readouterr().out == ""
+
+
+def test_chave_de_gate_minuscula_bloqueia(capsys: pytest.CaptureFixture[str]) -> None:
+    levels = LEVELS.replace("G1=unit tests", "g1=unit tests")
+    assert merge_check.run(_args(), _runner(SHA, levels)) == 1
     assert capsys.readouterr().out == ""

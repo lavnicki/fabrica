@@ -8,9 +8,10 @@ import re
 import subprocess
 import sys
 from dataclasses import dataclass
+from datetime import UTC, datetime
 
 from fabrica_tools import review_gate
-from fabrica_tools.review_gate import GateResult, GhRunner, default_runner
+from fabrica_tools.review_gate import Comment, GateResult, GhRunner, default_runner
 
 GATES = ("G1", "G2", "G3", "G4")
 LEVELS = ("0", "1", "2", "3")
@@ -30,8 +31,12 @@ class Levels:
 
 
 def _single(text: str, key: str) -> str | None:
-    """Valor da única linha `<key>: valor`; ausente ou repetida → None."""
-    found = re.findall(rf"^{key}:(.*)$", text, re.M)
+    """Valor da única linha `<key>: valor`; ausente ou repetida → None.
+
+    Conta também linhas com recuo e com outra caixa: uma segunda declaração, mesmo
+    indentada, torna a política ambígua.
+    """
+    found = re.findall(rf"^[ \t]*{key}[ \t]*:(.*)$", text, re.M | re.I)
     return found[0].strip() if len(found) == 1 else None
 
 
@@ -46,7 +51,7 @@ def parse_levels(text: str) -> Levels:
     required: dict[str, tuple[str, ...]] = {}
     for part in (checks or "").split(";"):
         gate, sep, names = part.partition("=")
-        gate = gate.strip().upper()
+        gate = gate.strip()
         values = tuple(name.strip() for name in names.split(","))
         if not sep or gate not in GATES or gate in required or not all(values):
             return Levels(int(level), False, {}, f"'Checks obrigatórios' malformado: {part!r}")
@@ -119,6 +124,36 @@ def fetch_state(
     return sha, labels, checks
 
 
+def fetch_reviews(repo: str, pr: int, runner: GhRunner) -> list[Comment]:
+    """Reviews enviados do PR, validados campo a campo; qualquer dado inválido é ValueError.
+
+    Ignora só os reviews sem corpo ou ainda não enviados (`submitted_at` nulo), como o G3.
+    """
+    path = f"repos/{repo}/pulls/{pr}/reviews"
+    pages = json.loads(runner(["api", "--paginate", "--slurp", path]))
+    if not isinstance(pages, list) or not all(isinstance(page, list) for page in pages):
+        raise ValueError("resposta de reviews sem lista de páginas")
+    comments: list[Comment] = []
+    for item in (item for page in pages for item in page):
+        if not isinstance(item, dict):
+            raise ValueError("review que não é objeto")
+        body, submitted, commit = item.get("body"), item.get("submitted_at"), item.get("commit_id")
+        if body is None or body == "" or submitted is None:
+            continue
+        user = item.get("user")
+        login = user.get("login") if isinstance(user, dict) else None
+        if not isinstance(body, str) or not isinstance(submitted, str):
+            raise ValueError("review com corpo ou data que não é texto")
+        if not isinstance(login, str) or not login.strip():
+            raise ValueError("review sem login do autor")
+        if commit is not None and not isinstance(commit, str):
+            raise ValueError("review com commit_id inválido")
+        when = datetime.fromisoformat(submitted.replace("Z", "+00:00"))
+        when = when if when.tzinfo else when.replace(tzinfo=UTC)
+        comments.append(Comment(login, when, body, commit))
+    return comments
+
+
 def configure_parser(parser: argparse.ArgumentParser) -> None:
     """Registra os argumentos do subcomando `merge-check`."""
     parser.add_argument("--repo", required=True, help="repositório no formato OWNER/NAME")
@@ -130,9 +165,17 @@ def run(args: argparse.Namespace, runner: GhRunner = default_runner) -> int:
     try:
         levels = fetch_levels(args.repo, runner)
         sha, labels, checks = fetch_state(args.repo, args.pr, runner)
-        pr_body, comments, head = review_gate.fetch(args.repo, args.pr, runner)
+        pr_body, head = review_gate.fetch_pr(args.repo, args.pr, runner)
+        comments = fetch_reviews(args.repo, args.pr, runner)
         _, head_after = review_gate.fetch_pr(args.repo, args.pr, runner)
-    except (OSError, subprocess.CalledProcessError, KeyError, TypeError, ValueError) as error:
+    except (
+        OSError,
+        subprocess.CalledProcessError,
+        KeyError,
+        TypeError,
+        AttributeError,
+        ValueError,
+    ) as error:
         print(f"merge-check: falha ao ler o estado: {error}", file=sys.stderr)
         return 2
     review = review_gate.evaluate(pr_body, comments, sha)

@@ -47,8 +47,8 @@ def parse_levels(text: str) -> Levels:
     for part in (checks or "").split(";"):
         gate, sep, names = part.partition("=")
         gate = gate.strip().upper()
-        values = tuple(name.strip() for name in names.split(",") if name.strip())
-        if not sep or gate not in GATES or gate in required or not values:
+        values = tuple(name.strip() for name in names.split(","))
+        if not sep or gate not in GATES or gate in required or not all(values):
             return Levels(int(level), False, {}, f"'Checks obrigatórios' malformado: {part!r}")
         required[gate] = values
     return Levels(int(level), delegated == "sim", required)
@@ -68,7 +68,7 @@ def evaluate(
         return GateResult(False, f"política inválida: {levels.error}")
     if not levels.delegated:
         return GateResult(False, "política vigente sem 'Dono delegado: sim'")
-    if levels.level >= 2 and "level-2" not in labels:
+    if levels.level == 2 and "level-2" not in labels:
         return GateResult(False, "nível 2 exige o label level-2")
     if not review.ok:
         return GateResult(False, f"G3: {review.reason}")
@@ -107,10 +107,14 @@ def fetch_state(
         return sha, labels, []
     path = f"repos/{repo}/commits/{sha}/check-runs?filter=all&per_page=100"
     pages = json.loads(runner(["api", "--paginate", "--slurp", path]))
+    if not isinstance(pages, list) or not all(
+        isinstance(page, dict) and isinstance(page.get("check_runs"), list) for page in pages
+    ):
+        raise ValueError("resposta de check-runs sem a lista 'check_runs' em alguma página")
     checks = [
         (str(run["name"]), run.get("status") == "completed" and run.get("conclusion") == "success")
         for page in pages
-        for run in page.get("check_runs", [])
+        for run in page["check_runs"]
     ]
     return sha, labels, checks
 
@@ -128,7 +132,7 @@ def run(args: argparse.Namespace, runner: GhRunner = default_runner) -> int:
         sha, labels, checks = fetch_state(args.repo, args.pr, runner)
         pr_body, comments, head = review_gate.fetch(args.repo, args.pr, runner)
         _, head_after = review_gate.fetch_pr(args.repo, args.pr, runner)
-    except (OSError, subprocess.CalledProcessError, KeyError, ValueError) as error:
+    except (OSError, subprocess.CalledProcessError, KeyError, TypeError, ValueError) as error:
         print(f"merge-check: falha ao ler o estado: {error}", file=sys.stderr)
         return 2
     review = review_gate.evaluate(pr_body, comments, sha)

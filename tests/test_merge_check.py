@@ -34,6 +34,8 @@ def test_libera_e_nivel_2_com_label() -> None:
     nivel2 = parse_levels(LEVELS.replace("Nível atual: 1", "Nível atual: 2"))
     assert decide(levels=nivel2, labels=["level-2"]).ok
     assert parse_levels(LEVELS).required["G1"] == ("unit tests",)
+    nivel3 = parse_levels(LEVELS.replace("Nível atual: 1", "Nível atual: 3"))
+    assert decide(levels=nivel3).ok
 
 
 @pytest.mark.parametrize(
@@ -57,6 +59,9 @@ def test_libera_e_nivel_2_com_label() -> None:
         (LEVELS.replace("G1=unit tests;", "G1=unit tests; lixo;"), "malformado"),
         (LEVELS.replace("G1=unit tests;", "G1=unit tests; G9=x;"), "malformado"),
         (LEVELS.replace("G1=unit tests;", "G1=;"), "malformado"),
+        (LEVELS.replace("G1=unit tests;", "G1=,unit tests;"), "malformado"),
+        (LEVELS.replace("G1=unit tests;", "G1=unit tests,;"), "malformado"),
+        (LEVELS.replace("G1=unit tests;", "G1=unit tests,,test.1;"), "malformado"),
     ],
 )
 def test_politica_bloqueia(levels: str, motivo: str) -> None:
@@ -164,4 +169,41 @@ def test_head_mudou_na_leitura_dos_reviews_bloqueia(
         return base(args)
 
     assert merge_check.run(_args(), runner) == 1
+    assert capsys.readouterr().out == ""
+
+
+@pytest.mark.parametrize("trecho", ["G1=,unit tests;", "G1=unit tests,;", "G1=unit tests,,test.1;"])
+def test_nome_vazio_na_lista_bloqueia_sem_sha(
+    trecho: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    levels = LEVELS.replace("G1=unit tests;", trecho)
+    assert merge_check.run(_args(), _runner(SHA, levels)) == 1
+    assert capsys.readouterr().out == ""
+
+
+@pytest.mark.parametrize("pagina", [{}, {"check_runs": None}, {"check_runs": {}}, []])
+def test_pagina_de_checks_invalida_da_2(pagina: object, capsys: pytest.CaptureFixture[str]) -> None:
+    base = _runner(SHA)
+    ok = [{"name": n, "status": "completed", "conclusion": "success"} for n, _ in CHECKS]
+
+    def runner(args: list[str]) -> str:
+        if "/check-runs" in args[-1]:
+            return json.dumps([{"check_runs": ok}, pagina])
+        return base(args)
+
+    assert merge_check.run(_args(), runner) == 2
+    assert capsys.readouterr().out == ""
+
+
+def test_review_sem_autor_da_2(capsys: pytest.CaptureFixture[str]) -> None:
+    base = _runner(SHA)
+
+    def runner(args: list[str]) -> str:
+        if args[-1].endswith("/reviews"):
+            body = "REVIEW: APPROVED\nReviewer: codex/gpt-6\nCycle: 1"
+            item = {"user": None, "submitted_at": "2026-12-15T10:00:00Z", "commit_id": SHA}
+            return json.dumps([[{**item, "body": body}]])
+        return base(args)
+
+    assert merge_check.run(_args(), runner) == 2
     assert capsys.readouterr().out == ""

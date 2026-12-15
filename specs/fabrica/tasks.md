@@ -143,8 +143,20 @@
   - do not touch: `LEARNINGS.md`
   - done when: testes com 3 comentários de exemplo (aprovado sem achados, mudanças com blocker, comentário fora do formato) — test: `pytest tests/test_collect_learnings.py -q`
 
+- [ ] **F-T14 `fabrica merge-check`** — covers [FR12, FR7, F-ADR-02] — tier: strong — (depends on F-T6)
+  - Quebra da F-T13 (G4: o PR passava de 400 linhas). Herda a contagem de ciclos da F-T13 (começa em `cycle:3`).
+  - files: criar `src/fabrica_tools/merge_check.py`, `tests/test_merge_check.py`; editar `src/fabrica_tools/cli.py` e `tests/test_smoke.py` (registrar `merge-check`)
+  - inputs/outputs:
+    - `fabrica merge-check --repo OWNER/NAME --pr N [--worktree P]`: imprime **só** o SHA liberado no stdout e devolve 0; bloqueia com 1; falha de leitura (política, PR, git) dá 2.
+    - A política vem do `.fabrica/levels.md` **da branch padrão** (API, controlada pelo dono), nunca do PR: `Nível atual`, `Dono delegado: sim`, `Checks obrigatórios: G1=a, b; G2=...; G3=...; G4=...` (nomes exatos por gate, separados por vírgula, ou `check local`).
+    - Bloqueia com: SHA fora de 40 hex; sem delegação; nível 2 sem o label `level-2`; `review-gate` reprovado nesse commit; gate sem configuração ou com `<...>`; check ausente, pendente ou reprovado nos check runs **desse commit** (nome comparado literalmente; check repetido exige todos aprovados); `check local` que não passou com o HEAD no commit e a árvore limpa antes e depois.
+    - O check local (`scripts/check.py` do worktree) só roda depois de todo o resto passar, com a saída no stderr.
+  - follow: spec, FR12; `review_gate.py` (reuso de `fetch`/`evaluate`)
+  - do not touch: os demais arquivos de `src/`
+  - done when: os testes cobrem cada bloqueio e a liberação, com repositório git real para o check local (stdout só com o SHA quando o check imprime algo; HEAD trocado durante o check) e sem rodar o check quando o PR já está bloqueado ou a delegação foi revogada na branch padrão — test: `pytest tests/test_merge_check.py -q && python scripts/check.py`
+
 ## Contagem por tier
 - light: 2 (F-T1, F-T10)
 - standard: 7 (F-T2, F-T4, F-T5, F-T6, F-T7, F-T8, F-T11)
-- strong: 1 (F-T3)
+- strong: 2 (F-T3, F-T14)
 - human: 1 (F-T9)

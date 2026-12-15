@@ -155,6 +155,9 @@ def _com_reviews(pages: list[list[dict[str, object]]]):  # type: ignore[no-untyp
         {**REVIEW, "commit_id": 5},
         {**REVIEW, "commit_id": None},
         {k: v for k, v in REVIEW.items() if k != "commit_id"},
+        {**REVIEW, "commit_id": "abc1234"},
+        {**REVIEW, "commit_id": "z" * 40},
+        None,
     ],
 )
 def test_review_invalido_da_2(
@@ -196,3 +199,56 @@ def test_check_run_sem_nome_textual_da_2(capsys: pytest.CaptureFixture[str]) -> 
     sem_nome = [{"name": None, "status": "completed", "conclusion": "success"}]
     assert merge_check.run(_args(), _runner(SHA, runs=[ok, sem_nome])) == 2
     assert capsys.readouterr().out == ""
+
+
+def test_pagina_de_reviews_que_nao_e_lista_da_2(capsys: pytest.CaptureFixture[str]) -> None:
+    assert merge_check.run(_args(), _com_reviews([[REVIEW], {}])) == 2  # type: ignore[list-item]
+    assert capsys.readouterr().out == ""
+
+
+@pytest.mark.parametrize(
+    ("pr_view", "pull", "campo"),
+    [
+        ({"headRefOid": SHA, "labels": [{}]}, None, "labels"),
+        ({"headRefOid": SHA, "labels": [{"name": 1}]}, None, "labels"),
+        ({"headRefOid": SHA}, None, "labels"),
+        ({"headRefOid": None, "labels": []}, None, "headRefOid"),
+        (None, {"body": "Builder: claude/opus"}, "head.sha"),
+        (None, {"body": "Builder: claude/opus", "head": {}}, "head.sha"),
+        (None, {"body": 3, "head": {"sha": SHA}}, "body"),
+    ],
+)
+def test_campo_do_pr_invalido_da_2_e_nomeia_o_campo(
+    pr_view: object, pull: object, campo: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    base = _runner(SHA)
+
+    def runner(args: list[str]) -> str:
+        if pr_view is not None and args[:2] == ["pr", "view"]:
+            return json.dumps(pr_view)
+        if pull is not None and args[-1].endswith("/pulls/1"):
+            return json.dumps(pull)
+        return base(args)
+
+    assert merge_check.run(_args(), runner) == 2
+    saida = capsys.readouterr()
+    assert saida.out == ""
+    assert campo in saida.err
+    assert "Error" not in saida.err
+
+
+def test_bloqueio_nao_imprime_valores_recebidos(capsys: pytest.CaptureFixture[str]) -> None:
+    marca = "MARCADOR-FICTICIO-7"
+    base = _runner(SHA)
+
+    def sha_marcado(args: list[str]) -> str:
+        if args[:2] == ["pr", "view"]:
+            return json.dumps({"headRefOid": marca, "labels": []})
+        return base(args)
+
+    assert merge_check.run(_args(), sha_marcado) == 1
+    politica = LEVELS.replace("G1=unit tests;", f"G1=unit tests; {marca};")
+    assert merge_check.run(_args(), _runner(SHA, politica)) == 1
+    saida = capsys.readouterr()
+    assert saida.out == ""
+    assert marca not in saida.err

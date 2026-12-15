@@ -7,6 +7,7 @@ import json
 import re
 import subprocess
 import sys
+import unicodedata
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -18,6 +19,7 @@ LEVELS = ("0", "1", "2", "3")
 LOCAL = "check local"
 LEVELS_PATH = ".fabrica/levels.md"
 _SHA = re.compile(r"^[0-9a-fA-F]{40}$")
+_PLACEHOLDER = re.compile(r"<[^<>]*>")
 _ISO = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-](\d{2}):(\d{2}))$")
 
 
@@ -35,14 +37,34 @@ class Levels:
     error: str | None = None
 
 
-def _single(text: str, key: str) -> str | None:
-    """Valor da única linha `<key>: valor`; ausente ou repetida → None.
+def _visible(text: str) -> str:
+    """Texto em NFC e sem caracteres de formatação invisíveis (BOM, espaço de largura zero)."""
+    normalized = unicodedata.normalize("NFC", text)
+    return "".join(char for char in normalized if unicodedata.category(char) != "Cf")
 
-    Conta também linhas com recuo e com outra caixa: uma segunda declaração, mesmo
-    indentada, torna a política ambígua.
+
+def _fold(text: str) -> str:
+    """Forma de comparação: compatibilidade (NFKD), sem acentos e sem caixa."""
+    decomposed = unicodedata.normalize("NFKD", text)
+    return "".join(char for char in decomposed if not unicodedata.combining(char)).casefold()
+
+
+def _single(text: str, key: str) -> str | None:
+    """Valor da única declaração `<key>: valor`; ausente, repetida ou fora do formato → None.
+
+    Toda linha (qualquer quebra: LF, CRLF, CR isolado) que cite a chave seguida de `:`
+    conta como declaração: em qualquer caixa, com ou sem acento, em largura total, com
+    qualquer separador entre as palavras e qualquer recuo ou marcação (`-`, `**`). Só vale
+    se houver exatamente uma e ela for a linha simples `<key>: valor`.
     """
-    found = re.findall(rf"^[ \t]*{key}[ \t]*:(.*)$", text, re.M | re.I)
-    return found[0].strip() if len(found) == 1 else None
+    words = _fold(key).split()
+    mention = re.compile(r"[\W_]+".join(map(re.escape, words)) + r"[\W_]*:")
+    lines = [_visible(line).strip() for line in text.splitlines()]
+    found = [line for line in lines if mention.search(_fold(line))]
+    if len(found) != 1:
+        return None
+    name, _, value = found[0].partition(":")
+    return value.strip() if name.strip() == key else None
 
 
 def parse_levels(text: str) -> Levels:
@@ -53,13 +75,17 @@ def parse_levels(text: str) -> Levels:
         return Levels(0, False, {}, "'Nível atual' ausente, repetido ou fora de 0-3")
     if delegated not in ("sim", "não"):
         return Levels(int(level), False, {}, "'Dono delegado' ausente, repetido ou inválido")
+    if checks is None:
+        return Levels(
+            int(level), False, {}, "'Checks obrigatórios' ausente, repetido ou fora do formato"
+        )
     required: dict[str, tuple[str, ...]] = {}
-    for part in (checks or "").split(";"):
+    for part in checks.split(";"):
         gate, sep, names = part.partition("=")
         gate = gate.strip()
         values = tuple(name.strip() for name in names.split(","))
         if not sep or gate not in GATES or gate in required or not all(values):
-            return Levels(int(level), False, {}, f"'Checks obrigatórios' malformado: {part!r}")
+            return Levels(int(level), False, {}, "'Checks obrigatórios' malformado")
         required[gate] = values
     return Levels(int(level), delegated == "sim", required)
 
@@ -71,9 +97,13 @@ def evaluate(
     checks: list[tuple[str, bool]],
     review: GateResult,
 ) -> GateResult:
-    """Decide se o merge delegado pode acontecer no commit `sha`."""
+    """Decide se o merge delegado pode acontecer no commit `sha`.
+
+    Os motivos são textos fixos: nunca repetem valor recebido (SHA, nome de check, trecho
+    da política ou motivo do G3), para que a CLI possa imprimi-los sem vazar dados.
+    """
     if not _SHA.fullmatch(sha):
-        return GateResult(False, f"SHA inválido: {sha!r}")
+        return GateResult(False, "SHA inválido")
     if levels.error:
         return GateResult(False, f"política inválida: {levels.error}")
     if not levels.delegated:
@@ -81,18 +111,18 @@ def evaluate(
     if levels.level == 2 and "level-2" not in labels:
         return GateResult(False, "nível 2 exige o label level-2")
     if not review.ok:
-        return GateResult(False, f"G3: {review.reason}")
+        return GateResult(False, "G3: sem review cruzado aprovado no commit atual")
     for gate in GATES:
         names = levels.required.get(gate, ())
-        if not names or any("<" in name for name in names):
+        if not names or any(_PLACEHOLDER.search(name) for name in names):
             return GateResult(False, f"'Checks obrigatórios' sem {gate} configurado")
         if LOCAL in names:
             return GateResult(False, f"{gate}: 'check local' ainda não é suportado (F-T16)")
         for name in names:
             results = [ok for check_name, ok in checks if check_name == name]
             if not results or not all(results):
-                return GateResult(False, f"{gate}: check '{name}' ausente ou não aprovado")
-    return GateResult(True, f"merge liberado em {sha}")
+                return GateResult(False, f"{gate}: check obrigatório ausente ou não aprovado")
+    return GateResult(True, "merge liberado")
 
 
 def fetch_levels(repo: str, runner: GhRunner) -> Levels:
@@ -119,8 +149,16 @@ def fetch_state(
     """
     view = ["pr", "view", str(pr), "--repo", repo, "--json", "headRefOid,labels"]
     data = json.loads(runner(view))
-    sha = str(data.get("headRefOid") or "")
-    labels = [str(label["name"]) for label in data.get("labels", [])]
+    if not isinstance(data, dict):
+        raise ReadError("resposta de 'pr view' que não é objeto")
+    raw_sha, raw_labels = data.get("headRefOid"), data.get("labels")
+    if not isinstance(raw_sha, str):
+        raise ReadError("PR sem 'headRefOid' textual")
+    if not isinstance(raw_labels, list) or not all(
+        isinstance(label, dict) and isinstance(label.get("name"), str) for label in raw_labels
+    ):
+        raise ReadError("PR com 'labels[].name' ausente ou inválido")
+    sha, labels = raw_sha, [label["name"] for label in raw_labels]
     if not _SHA.fullmatch(sha):
         return sha, labels, []
     path = f"repos/{repo}/commits/{sha}/check-runs?filter=all&per_page=100"
@@ -135,6 +173,20 @@ def fetch_state(
             ok = item.get("status") == "completed" and item.get("conclusion") == "success"
             checks.append((item["name"], ok))
     return sha, labels, checks
+
+
+def fetch_pr(repo: str, pr: int, runner: GhRunner) -> tuple[str, str]:
+    """Corpo do PR (vazio se nulo) e `head.sha`, validados campo a campo."""
+    data = json.loads(runner(["api", f"repos/{repo}/pulls/{pr}"]))
+    if not isinstance(data, dict):
+        raise ReadError("resposta do PR que não é objeto")
+    body, head = data.get("body"), data.get("head")
+    sha = head.get("sha") if isinstance(head, dict) else None
+    if body is not None and not isinstance(body, str):
+        raise ReadError("PR com 'body' que não é texto")
+    if not isinstance(sha, str) or not _SHA.fullmatch(sha):
+        raise ReadError("PR sem 'head.sha' válido")
+    return body or "", sha
 
 
 def _time(value: str) -> datetime:
@@ -200,11 +252,11 @@ def run(args: argparse.Namespace, runner: GhRunner = default_runner) -> int:
         stage = "PR e checks"
         sha, labels, checks = fetch_state(args.repo, args.pr, runner)
         stage = "PR"
-        pr_body, head = review_gate.fetch_pr(args.repo, args.pr, runner)
+        pr_body, head = fetch_pr(args.repo, args.pr, runner)
         stage = "reviews"
         comments = fetch_reviews(args.repo, args.pr, runner)
         stage = "PR (releitura do head)"
-        _, head_after = review_gate.fetch_pr(args.repo, args.pr, runner)
+        _, head_after = fetch_pr(args.repo, args.pr, runner)
     except ReadError as error:
         print(f"merge-check: falha ao ler {stage}: {error}", file=sys.stderr)
         return 2

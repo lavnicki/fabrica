@@ -13,7 +13,6 @@ EXPECTED_SUBCOMMANDS = [
     "scan-sensitive",
     "task-to-issue",
     "collect-learnings",
-    "merge-check",
 ]
 
 

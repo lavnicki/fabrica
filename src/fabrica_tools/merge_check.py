@@ -2,15 +2,27 @@
 
 from __future__ import annotations
 
+import argparse
+import json
 import re
+import subprocess
+import sys
 from dataclasses import dataclass
+from datetime import datetime
 
-from fabrica_tools.review_gate import GateResult
+from fabrica_tools import review_gate
+from fabrica_tools.review_gate import Comment, GateResult, GhRunner, default_runner
 
 GATES = ("G1", "G2", "G3", "G4")
 LEVELS = ("0", "1", "2", "3")
 LOCAL = "check local"
+LEVELS_PATH = ".fabrica/levels.md"
 _SHA = re.compile(r"^[0-9a-fA-F]{40}$")
+_ISO = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-](\d{2}):(\d{2}))$")
+
+
+class ReadError(Exception):
+    """Dado lido do GitHub fora do formato; a mensagem nunca traz o valor recebido."""
 
 
 @dataclass(frozen=True)
@@ -81,3 +93,137 @@ def evaluate(
             if not results or not all(results):
                 return GateResult(False, f"{gate}: check '{name}' ausente ou não aprovado")
     return GateResult(True, f"merge liberado em {sha}")
+
+
+def fetch_levels(repo: str, runner: GhRunner) -> Levels:
+    """Política vigente: o `.fabrica/levels.md` da branch padrão, nunca o do PR."""
+    path = f"repos/{repo}/contents/{LEVELS_PATH}"
+    return parse_levels(runner(["api", "-H", "Accept: application/vnd.github.raw", path]))
+
+
+def _pages(runner: GhRunner, path: str) -> list[object]:
+    """Todas as páginas (`--paginate --slurp`) de um endpoint; tem de ser uma lista."""
+    pages = json.loads(runner(["api", "--paginate", "--slurp", path]))
+    if not isinstance(pages, list):
+        raise ReadError("resposta paginada que não é lista")
+    return pages
+
+
+def fetch_state(
+    repo: str, pr: int, runner: GhRunner
+) -> tuple[str, list[str], list[tuple[str, bool]]]:
+    """Commit atual, labels e **todas** as execuções de check desse commit (nome, aprovado).
+
+    `filter=all` traz também as execuções antigas: uma reexecução verde não esconde uma
+    falha anterior do mesmo check no mesmo commit.
+    """
+    view = ["pr", "view", str(pr), "--repo", repo, "--json", "headRefOid,labels"]
+    data = json.loads(runner(view))
+    sha = str(data.get("headRefOid") or "")
+    labels = [str(label["name"]) for label in data.get("labels", [])]
+    if not _SHA.fullmatch(sha):
+        return sha, labels, []
+    path = f"repos/{repo}/commits/{sha}/check-runs?filter=all&per_page=100"
+    checks: list[tuple[str, bool]] = []
+    for page in _pages(runner, path):
+        runs = page.get("check_runs") if isinstance(page, dict) else None
+        if not isinstance(runs, list):
+            raise ReadError("página de check-runs sem a lista 'check_runs'")
+        for item in runs:
+            if not isinstance(item, dict) or not isinstance(item.get("name"), str):
+                raise ReadError("check-run sem 'name' textual")
+            ok = item.get("status") == "completed" and item.get("conclusion") == "success"
+            checks.append((item["name"], ok))
+    return sha, labels, checks
+
+
+def _time(value: str) -> datetime:
+    """Data ISO 8601 estrita (fuso de até 23:59); o valor nunca vai para a mensagem."""
+    match = _ISO.fullmatch(value)
+    if match is None or (match.group(1) and (int(match.group(1)) > 23 or int(match.group(2)) > 59)):
+        raise ReadError("review com 'submitted_at' fora de ISO 8601")
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        raise ReadError("review com 'submitted_at' fora de ISO 8601") from None
+    if parsed.tzinfo is None:
+        raise ReadError("review com 'submitted_at' sem fuso")
+    return parsed
+
+
+def fetch_reviews(repo: str, pr: int, runner: GhRunner) -> list[Comment]:
+    """Reviews enviados do PR, todos validados campo a campo antes de qualquer descarte.
+
+    Só os ainda não enviados (`submitted_at` ausente ou nulo) são ignorados de saída; um
+    review enviado com corpo vazio é validado e só então deixado de fora, como no G3.
+    """
+    comments: list[Comment] = []
+    for page in _pages(runner, f"repos/{repo}/pulls/{pr}/reviews"):
+        if not isinstance(page, list):
+            raise ReadError("página de reviews que não é lista")
+        for item in page:
+            if not isinstance(item, dict):
+                raise ReadError("review que não é objeto")
+            submitted = item.get("submitted_at")
+            if submitted is None:
+                continue
+            body, user, commit = item.get("body"), item.get("user"), item.get("commit_id")
+            login = user.get("login") if isinstance(user, dict) else None
+            if not isinstance(body, str):
+                raise ReadError("review com 'body' que não é texto")
+            if not isinstance(login, str) or not login.strip():
+                raise ReadError("review sem 'user.login'")
+            if not isinstance(commit, str) or not _SHA.fullmatch(commit):
+                raise ReadError("review sem 'commit_id' válido")
+            if not isinstance(submitted, str):
+                raise ReadError("review com 'submitted_at' que não é texto")
+            when = _time(submitted)
+            if body:
+                comments.append(Comment(login, when, body, commit))
+    return comments
+
+
+def configure_parser(parser: argparse.ArgumentParser) -> None:
+    """Registra os argumentos do subcomando `merge-check`."""
+    parser.add_argument("--repo", required=True, help="repositório no formato OWNER/NAME")
+    parser.add_argument("--pr", required=True, type=int, help="número do PR")
+
+
+def run(args: argparse.Namespace, runner: GhRunner = default_runner) -> int:
+    """Imprime só o SHA liberado e devolve 0; 1 se bloqueado; 2 se uma leitura falhar.
+
+    Em falha de leitura, o stderr diz só a etapa e o campo, nunca o valor recebido.
+    """
+    stage = "política"
+    try:
+        levels = fetch_levels(args.repo, runner)
+        stage = "PR e checks"
+        sha, labels, checks = fetch_state(args.repo, args.pr, runner)
+        stage = "PR"
+        pr_body, head = review_gate.fetch_pr(args.repo, args.pr, runner)
+        stage = "reviews"
+        comments = fetch_reviews(args.repo, args.pr, runner)
+        stage = "PR (releitura do head)"
+        _, head_after = review_gate.fetch_pr(args.repo, args.pr, runner)
+    except ReadError as error:
+        print(f"merge-check: falha ao ler {stage}: {error}", file=sys.stderr)
+        return 2
+    except (
+        OSError,
+        subprocess.CalledProcessError,
+        LookupError,
+        TypeError,
+        AttributeError,
+        ValueError,
+    ) as error:
+        print(f"merge-check: falha ao ler {stage} ({type(error).__name__})", file=sys.stderr)
+        return 2
+    review = review_gate.evaluate(pr_body, comments, sha)
+    if not sha == head == head_after:
+        review = GateResult(False, "o head mudou durante a conferência")
+    result = evaluate(levels, sha, labels, checks, review)
+    if not result.ok:
+        print(f"merge-check: {result.reason}", file=sys.stderr)
+        return 1
+    print(sha)
+    return 0

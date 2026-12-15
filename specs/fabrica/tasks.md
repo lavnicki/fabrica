@@ -153,8 +153,22 @@
   - do not touch: os demais arquivos de `src/`
   - done when: os testes cobrem cada bloqueio, a liberação (inclusive o nível 3 sem o label e o nível 2 com ele), a declaração repetida (também com recuo ou outra caixa), sem `Nível atual` ou com nível inexistente, gate repetido, chave `g1`, trecho malformado, nome vazio entre vírgulas e uma execução verde junto de uma reprovada do mesmo check — test: `pytest tests/test_merge_check.py -q && python scripts/check.py`
 
+- [ ] **F-T19 `fabrica merge-check`: leitura do GitHub e CLI** — covers [FR12, FR7, F-ADR-02] — tier: strong — (depends on F-T18)
+  - Segunda parte da F-T18, separada no 1º ciclo dela pelo G4.
+  - files: editar `src/fabrica_tools/merge_check.py` (só acrescentar a leitura e a CLI), `src/fabrica_tools/cli.py` e `tests/test_smoke.py` (registrar `merge-check`) e `specs/fabrica/tasks.md` (só esta entrada e a contagem por tier); criar `tests/test_merge_check_run.py`
+  - inputs/outputs:
+    - `fabrica merge-check --repo OWNER/NAME --pr N`: imprime **só** o SHA liberado no stdout e devolve 0; bloqueia com 1 (decisão da F-T18); falha de leitura dá 2.
+    - Política: o `.fabrica/levels.md` **da branch padrão** (API), nunca o do PR.
+    - Checks: **todas** as execuções do commit (`check-runs?filter=all`, todas as páginas). Página sem a lista `check_runs` ou execução sem `name` textual é falha de leitura.
+    - Reviews: lidos por `merge_check.py` (todas as páginas); a decisão do G3 continua em `review_gate.evaluate`. Só o review ainda não enviado (`submitted_at` ausente ou nulo) é ignorado de saída. Todo review enviado é validado antes de qualquer descarte: `body` textual (vazio só é descartado depois de validado), `user.login` textual não vazio, `commit_id` de 40 hex, `submitted_at` em ISO 8601 estrito com fuso (deslocamento de até 23:59). Qualquer falha é falha de leitura.
+    - Head: lido de novo **depois** da última página de reviews; se mudou, bloqueia.
+    - Em falha de leitura, o stderr diz só a etapa e o campo, nunca o valor recebido (FR: logs sem dados pessoais).
+  - follow: spec, FR12; `review_gate.py` (reuso de `fetch_pr`/`evaluate`)
+  - do not touch: os demais arquivos de `src/`; a parte da F-T18 em `merge_check.py`
+  - done when: os testes cobrem a liberação com stdout só com o SHA, a delegação revogada na branch padrão, a falha ao ler a política, o head que muda antes ou durante a leitura dos reviews, uma reexecução verde junto de uma falha ou de um check pendente em páginas distintas (o simulador só entrega as páginas seguintes com `--paginate --slurp`), cada review e página inválidos, o pedido de mudanças sem `commit_id` na 2ª página, o review não enviado ignorado e um marcador fictício que não aparece no stderr — test: `pytest tests/test_merge_check_run.py -q && python scripts/check.py`
+
 ## Contagem por tier
 - light: 2 (F-T1, F-T10)
 - standard: 7 (F-T2, F-T4, F-T5, F-T6, F-T7, F-T8, F-T11)
-- strong: 2 (F-T3, F-T18)
+- strong: 3 (F-T3, F-T18, F-T19)
 - human: 1 (F-T9)

@@ -61,11 +61,6 @@ def parse_levels(text: str) -> Levels:
     )
 
 
-def needs_local(levels: Levels) -> bool:
-    """Algum gate é provado pelo `check local`."""
-    return any(LOCAL in names for names in levels.required.values())
-
-
 def evaluate_remote(
     levels: Levels,
     sha: str,
@@ -97,13 +92,13 @@ def evaluate_remote(
 
 def evaluate_local(local: LocalCheck, sha: str) -> GateResult:
     """O check local só vale no commit do PR, com a árvore limpa antes e depois."""
-    if local.sha_before != sha or local.sha_after != sha:
-        return GateResult(False, f"check local fora do commit {sha[:7]}")
-    if not (local.clean_before and local.clean_after):
-        return GateResult(False, "check local com a árvore suja")
-    if local.returncode:
-        return GateResult(False, f"check local falhou (código {local.returncode})")
-    return GateResult(True, f"check local passou em {sha}")
+    problems = [
+        (local.sha_before != sha or local.sha_after != sha, f"fora do commit {sha[:7]}"),
+        (not (local.clean_before and local.clean_after), "com a árvore suja"),
+        (local.returncode != 0, f"falhou (código {local.returncode})"),
+    ]
+    reason = next((text for failed, text in problems if failed), None)
+    return GateResult(reason is None, f"check local {reason or 'passou'}")
 
 
 def fetch_levels(repo: str, runner: GhRunner) -> Levels:
@@ -136,24 +131,16 @@ def fetch_state(
 def run_local_check(worktree: Path) -> LocalCheck:
     """Roda `scripts/check.py` com a saída no stderr (o stdout da CLI é só o SHA)."""
 
-    def git(*args: str) -> str:
-        return subprocess.run(  # noqa: S603
-            ["git", "-C", str(worktree), *args],  # noqa: S607
-            check=True,
-            capture_output=True,
-            text=True,
-        ).stdout.strip()
+    def state() -> tuple[str, bool]:
+        git = ["git", "-C", str(worktree)]
+        head = subprocess.run([*git, "rev-parse", "HEAD"], check=True, capture_output=True)  # noqa: S603
+        dirty = subprocess.run([*git, "status", "--porcelain"], check=True, capture_output=True)  # noqa: S603
+        return head.stdout.decode().strip(), not dirty.stdout.strip()
 
-    sha_before, clean_before = git("rev-parse", "HEAD"), git("status", "--porcelain") == ""
-    done = subprocess.run(
-        [sys.executable, "scripts/check.py"],
-        cwd=worktree,
-        check=False,
-        capture_output=True,
-        text=True,
-    )
+    (sha_before, clean_before), check = state(), [sys.executable, "scripts/check.py"]
+    done = subprocess.run(check, cwd=worktree, check=False, capture_output=True, text=True)  # noqa: S603
     sys.stderr.write(done.stdout + done.stderr)
-    sha_after, clean_after = git("rev-parse", "HEAD"), git("status", "--porcelain") == ""
+    sha_after, clean_after = state()
     return LocalCheck(sha_before, sha_after, clean_before, clean_after, done.returncode)
 
 
@@ -183,7 +170,7 @@ def run(
     if head != sha:
         review = GateResult(False, "o head mudou durante a conferência")
     result = evaluate_remote(levels, sha, labels, checks, review)
-    if result.ok and needs_local(levels):
+    if result.ok and any(LOCAL in names for names in levels.required.values()):
         try:
             local = local_runner(args.worktree)
         except (OSError, subprocess.CalledProcessError) as error:

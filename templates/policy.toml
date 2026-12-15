@@ -1,0 +1,15 @@
+# fabrica: vX.Y.Z
+# Política lida pelo `fabrica merge-check` (FR12), sempre na branch padrão.
+# Muda só por decisão do dono, no mesmo PR que o `.fabrica/levels.md`.
+# Formato estrito: só estas chaves; `level` igual a "Nível atual" do levels.md.
+
+level = 0
+delegated_owner = false
+
+# Nomes EXATOS dos check runs do CI que provam cada gate (FR7).
+# Enquanto houver um <...>, o merge delegado fica bloqueado.
+[checks]
+G1 = ["<job de testes, lint e type check>"]
+G2 = ["<job de contrato com dados fictícios>"]
+G3 = ["review"]
+G4 = ["size"]

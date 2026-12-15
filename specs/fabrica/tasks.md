@@ -170,8 +170,19 @@
   - do not touch: os demais arquivos de `src/`; a parte da F-T20 em `merge_check.py`
   - done when: os testes cobrem a liberação com stdout só com o SHA, a delegação revogada na branch padrão, a falha ao ler a política, o head que muda antes ou durante a leitura dos reviews, uma reexecução verde junto de uma falha ou de um check pendente em páginas distintas (o simulador só entrega as páginas seguintes com `--paginate --slurp`), cada review e página inválidos (inclusive página `{}`, item nulo, `commit_id` curto ou não hexadecimal), cada campo inválido do PR com o nome do campo no stderr (inclusive `body` ausente na primeira leitura e só na releitura, `head.sha` curto e não hexadecimal), uma aprovação revogada por um `CHANGES_REQUESTED` válido e posterior na 2ª página (retorno 1 com o motivo fixo do G3), a mesma revogação com o `commit_id` em maiúsculas, o head em maiúsculas liberado em minúsculas, a política lida pela chamada exata (caminho da branch padrão, conteúdo bruto, sem `ref`), o `Builder:` trocado para a identidade do revisor só na releitura (retorno 1, motivo fixo do G3), uma resposta de reviews com 5.000 listas aninhadas (retorno 2), um subprocesso local que emite UTF-8 inválido (retorno 2, stderr igual só à mensagem fixa), o pedido de mudanças sem `commit_id` na 2ª página, o review não enviado ignorado e um marcador fictício que não aparece no stderr (falha de leitura, `headRefOid` inválido e trecho malformado da política) — test: `pytest tests/test_merge_check_run.py -q && python scripts/check.py`
 
+- [ ] **F-T17 Documentar o dono delegado (FR12)** — covers [FR12, FR6, FR8, FR7] — tier: strong — (depends on F-T20, F-T21)
+  - Reespecificação da parte de documentação da F-T13 (PR #11, `needs-human` no 3º ciclo), ajustada ao que entrou: política em `.fabrica/policy.toml` (F-T20) e `fabrica merge-check` (F-T21). A F-T16 (check local) foi cancelada por decisão delegada (2026-12-15): o FR7 já pede G1 e G2 no CI do produto, e `check local` segue bloqueado no `merge-check`.
+  - files: editar `specs/fabrica/spec.md` (FR12 e a linha FF2-9), `specs/fabrica/design.md` (nota em "Fluxo por nível", "Registro de nível" e FRK7), `runbook-orca.md` (seção "Dono delegado (FR12)" e o passo 9 do nível 2), `templates/levels.md`, `AGENTS.md` (só o mapa) e `specs/fabrica/tasks.md` (só esta entrada); criar `templates/policy.toml`
+  - inputs/outputs:
+    - spec FR12: decisões delegadas registradas antes de executar (PR, ou issue antes do PR; registro falhou → não executa); merge só com `merge-check` aprovando o commit (política da branch padrão em TOML estrito, G1–G4 no CI, head e corpo inalterados, `level-2` no nível 2) e `--match-head-commit`; revisão do nível 0 por revisor independente; tier sobe só para o 3º ciclo; 4º ciclo só por reespecificação; teto de uso por conta, com confirmação do dono sem leitura válida; o que continua com o dono.
+    - runbook: a seção com o registro, o medidor por conta (comandos), o limite atingido, o bloco `merge-check` → comentário → merge, os ciclos e a reespecificação; com delegação, o passo 9 do nível 2 é **sempre** esse bloco.
+    - `templates/policy.toml`: `level = 0`, `delegated_owner = false` e `[checks]` com `<...>` em G1 e G2 (bloqueia até o dono preencher), `review` e `size` em G3 e G4 (nomes dos jobs do `pr-gates.yml`).
+  - follow: spec FR6, FR7, FR8; `merge_check.py`; PR #11 (texto anterior)
+  - do not touch: `src/`, `tests/`
+  - done when: `templates/policy.toml` passa em `parse_policy` (válido, `delegated_owner = false`); spec, design, runbook e templates dizem a mesma coisa sobre política, merge e ciclos — test: `python -c "import pathlib; from fabrica_tools.merge_check import parse_policy as p; r = p(pathlib.Path('templates/policy.toml').read_text(encoding='utf-8')); assert r.error is None and not r.delegated"` e `python scripts/check.py`
+
 ## Contagem por tier
 - light: 2 (F-T1, F-T10)
 - standard: 7 (F-T2, F-T4, F-T5, F-T6, F-T7, F-T8, F-T11)
-- strong: 3 (F-T3, F-T20, F-T21)
+- strong: 4 (F-T3, F-T20, F-T21, F-T17)
 - human: 1 (F-T9)

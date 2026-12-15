@@ -40,12 +40,14 @@ templates/
   ISSUE_TEMPLATE-task.md       # template de issue de tarefa
   pr-gates.yml                 # workflow de exemplo que o produto copia
   levels.md                    # registro de nível de autonomia do produto
+  policy.toml                  # política lida pelo merge-check (FR12)
 src/fabrica_tools/             # pacote Python: funções puras + CLIs
   pr_size.py                   # G4: tamanho do PR
   review_gate.py               # G3: review cruzado
   scan_sensitive.py            # G2: CPF/CNPJ/cartão/e-mail real
   task_to_issue.py             # FR1: tarefa -> issue
   collect_learnings.py         # FR9: propõe linhas do LEARNINGS a partir dos comentários REVIEW
+  merge_check.py               # FR12: confere o merge delegado (política + G1-G4)
 actions/                       # composite actions que os produtos chamam
   pr-size/action.yml
   review-gate/action.yml

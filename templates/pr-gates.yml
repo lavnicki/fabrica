@@ -29,6 +29,9 @@ jobs:
           base: origin/${{ github.event.pull_request.base.ref }}
 
   review:
+    # Só depois do parecer: uma execução reprovada antes do review ficaria no mesmo commit
+    # e o `fabrica merge-check` (FR12) exige todas as execuções aprovadas.
+    if: github.event_name == 'pull_request_review'
     runs-on: ubuntu-latest
     steps:
       - uses: <OWNER>/fabrica/actions/review-gate@<TAG>

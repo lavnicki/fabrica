@@ -281,6 +281,8 @@ Vale em qualquer nível, quando o `.fabrica/policy.toml` **da branch padrão** d
 
 **Política.** O `.fabrica/policy.toml` (modelo em `templates/policy.toml`) é o que a máquina lê; o `levels.md` continua sendo o registro para pessoas. Os dois mudam juntos, no mesmo PR, e só por decisão do dono: `level` igual a `Nível atual`; `delegated_owner`; e, em `[checks]`, os nomes **exatos** dos check runs do CI que provam cada gate G1–G4 (G1 e G2 precisam rodar no CI do produto; sem eles, o merge delegado fica bloqueado).
 
+**G3 no CI.** O `merge-check` exige que **todas** as execuções de cada check do commit estejam aprovadas. Por isso o job do G3 (`review` no `pr-gates.yml`) só pode rodar **depois** do parecer: no `pr-gates.yml` do produto, o job `review` tem `if: github.event_name == 'pull_request_review'` (já no modelo da fábrica). Se o revisor pedir mudança e depois aprovar **o mesmo commit**, a execução reprovada continua lá e o `merge-check` bloqueia: faça um commit novo (o construtor corrige; sem correção, um commit vazio) e peça o parecer de novo. Nunca tire o G3 de `[checks]`.
+
 **Registro.** Toda decisão delegada vira um comentário **antes** de ser executada, no PR ou, se ele ainda não existe, na issue. Se o comentário falhar, a decisão não é executada:
 
 ```bash
@@ -295,9 +297,29 @@ O que muda em cada passo:
    ```bash
    CONTAS=$(ls -d "$APPDATA"/orca/codex-accounts/*/home); [ "$(echo "$CONTAS" | wc -l)" -eq 1 ] || echo "mais de uma conta: pare e confirme com o dono"
    F=$(ls -t "$CONTAS"/sessions/*/*/*/*.jsonl | head -1)
-   grep -o '"rate_limits":{[^}]*}[^}]*}[^}]*}' "$F" | tail -1
+   python - "$F" <<'EOF'
+   import json, sys, time
+   last = None
+   for line in open(sys.argv[1], encoding="utf-8"):
+       try:
+           ev = json.loads(line)
+       except ValueError:
+           continue
+       p = ev.get("payload") if isinstance(ev, dict) else None
+       if isinstance(p, dict) and p.get("type") == "token_count":
+           last = p.get("rate_limits")  # o MAIS RECENTE, mesmo se inválido
+   now, ok = time.time(), True
+   for name in ("primary", "secondary"):
+       w = last.get(name) if isinstance(last, dict) else None
+       if not (isinstance(w, dict) and type(w.get("used_percent")) in (int, float)
+               and type(w.get("resets_at")) is int):  # bool não vale
+           sys.exit("sem leitura válida: pare e pergunte ao dono")
+       print(name, w["used_percent"], w["resets_at"])
+       ok = ok and (w["used_percent"] < 80 or w["resets_at"] <= now)
+   sys.exit(0 if ok else "acima de 80%: não comece")
+   EOF
    ```
-   `primary` é a janela de 5 h, `secondary` a semanal, `used_percent` o uso e `resets_at` a renovação em segundos Unix (janela com `resets_at` já passado está renovada). Com qualquer `used_percent` ≥ 80, não comece. **Sem leitura válida dessa conta** (mais de uma conta, arquivo ausente, sem `rate_limits`) e no Claude, que não tem leitura (FQ2), inclusive para a própria sessão principal: pergunte ao dono se o medidor do Orca está abaixo de 80% e até quando a janela vale; a resposta vale até esse horário. Só o ciclo já em andamento pode terminar sem nova leitura (FR8).
+   O script lê **só o evento de uso mais recente** (`token_count`) do registro mais recente: `primary` é a janela de 5 h, `secondary` a semanal, `used_percent` o uso e `resets_at` a renovação em segundos Unix (janela com `resets_at` já passado está renovada). Ele sai com erro se alguma janela está em 80% ou mais, ou se a leitura falha (evento sem `rate_limits`, janela nula ou campo de outro tipo); nesse caso, não use uma amostra anterior. Só comece com saída 0. **Sem leitura válida dessa conta** (mais de uma conta, arquivo ausente, script com erro de leitura) e no Claude, que não tem leitura (FQ2), inclusive para a própria sessão principal: pergunte ao dono se o medidor do Orca está abaixo de 80% e até quando a janela vale; a resposta vale até esse horário. Só o ciclo já em andamento pode terminar sem nova leitura (FR8).
 3. **Limite atingido.** Se um agente mostra "usage limit" ou "rate limit" (`orca terminal read --terminal <h>`), feche o terminal (`orca terminal close --terminal <h>`); no aviso "Switch to ...?" não troque o modelo do `executors.md`. Espere a renovação **da janela que limitou aquele executor** (Codex: o `resets_at` do passo 2; Claude: a confirmação do dono) num comando em segundo plano do coordenador, que acorda a sessão quando termina:
    ```bash
    until [ "$(date +%s)" -ge <resets_at> ]; do sleep 60; done

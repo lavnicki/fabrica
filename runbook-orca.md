@@ -268,12 +268,84 @@ Antes de tudo: `orca skills get orchestration` (o guia da versão instalada) e `
    ```
    (`--worktree <seletor>` aceita `branch:t-05`; para `strong`, `--model gpt-6.3-astra --effort high`.) O revisor grava `.review/pr-<n>.md` e sinaliza `worker_done`; o coordenador publica com `gh pr review <n> --comment --body-file <worktree>/.review/pr-<n>.md`.
 8. **Ciclos.** Se `CHANGES_REQUESTED`: `gh issue edit "$N" --add-label cycle:n --remove-label cycle:n-1`, medidor, e `orca orchestration send --to dispatch:<id_do_construtor> --subject "corrigir review do PR #n" --body-file achados.md` (o construtor finalizado recebe como nova tarefa e responde com `worker_done`); depois novo revisor. Máximo de 3 ciclos. No 4º: `gh issue edit "$N" --add-label needs-human --remove-label cycle:3` e **pare** (marque a tarefa: `orca orchestration task-update --environment local --id <task_id> --status blocked --result needs-human`).
-9. **Merge** (veja a limitação). Com `level-2` na issue/PR e G1 a G4 verdes: `gh pr merge <n> --auto --squash`.
+9. **Merge** (veja a limitação). Com `level-2` na issue/PR e G1 a G4 verdes: `gh pr merge <n> --auto --squash`. Com dono delegado, este passo é **sempre** o passo 4 de "Dono delegado" (`merge-check` + merge amarrado ao SHA).
 10. **Registro:** como no nível 1, o dono atualiza `.fabrica/levels.md`; erro que o dono ou a produção pegar conta como falha do revisor. O dono audita 1 em 5 PRs aprovados mesmo no nível 2 (FRK1).
 
 ### Limitação do merge automático (FQ7)
 
 O dono está no GitHub Free: em repositório privado não há proteção de branch nem auto-merge; o nível 2 exige decidir antes entre GitHub Pro, repositório público ou merge feito por workflow (FQ7). `gh pr merge --auto` existe na CLI (verificado no `--help`), mas só funciona onde o repositório permite auto-merge. Sem essa decisão, no nível 2 o coordenador deixa o PR pronto e o dono faz o merge.
+
+## Dono delegado (FR12)
+
+Vale em qualquer nível, quando o `.fabrica/policy.toml` **da branch padrão** do produto diz `delegated_owner = true` (decisão do dono, com data no Histórico do `levels.md`). A sessão principal vira o coordenador e toma, **sem perguntar**, as decisões que nos níveis 0–2 são do dono. Gates, teto de ciclos e teto de uso **não mudam**. O resto do runbook também não: issue por `task-to-issue`, labels `cycle:n`, construtor pelo tier (`executors.md`), revisor numa sessão nova, publicar o parecer.
+
+**Política.** O `.fabrica/policy.toml` (modelo em `templates/policy.toml`) é o que a máquina lê; o `levels.md` continua sendo o registro para pessoas. Toda mudança de política é decisão do dono e muda os dois arquivos no mesmo PR (com a linha no Histórico do `levels.md`); só o contador `Concordâncias seguidas` o coordenador atualiza sozinho (passo 6): `level` igual a `Nível atual`; `delegated_owner`; e, em `[checks]`, os nomes **exatos** dos check runs do CI que provam cada gate G1–G4 (G1 e G2 precisam rodar no CI do produto; sem eles, o merge delegado fica bloqueado).
+
+**G3 no CI.** O `merge-check` exige que **todas** as execuções de cada check do commit estejam aprovadas (`skipped` também reprova). Por isso o check do G3 (`review`) só pode nascer **depois** do parecer: ele fica num workflow próprio, `templates/review-gate.yml`, disparado só por `pull_request_review`; o `pr-gates.yml` fica só com o `size`. Sequência esperada: abrir o PR ou fazer push → só `size` roda; publicar o parecer → `review` roda nesse commit; novo push → o commit novo fica sem `review` até o próximo parecer (o `merge-check` bloqueia). Se o revisor pedir mudança e depois aprovar **o mesmo commit**, a execução reprovada continua lá: faça um commit novo (o construtor corrige; sem correção, um commit vazio) e peça o parecer de novo. Nunca tire o G3 de `[checks]`.
+
+**Registro.** Toda decisão delegada vira um comentário **antes** de ser executada, no PR ou, se ele ainda não existe, na issue. Se o comentário falhar, a decisão não é executada:
+
+```bash
+gh pr comment <n> --repo <dono>/<produto> --body "Decisão delegada: <decisão> — <motivo>"
+gh issue comment "$N" --repo <dono>/<produto> --body "Decisão delegada: <decisão> — <motivo>"   # sem PR ainda
+```
+
+O que muda em cada passo:
+
+1. **Revisão no nível 0.** O coordenador não revisa: lança o revisor como no nível 1 (sessão nova, executor ou modelo diferente do construtor) e publica o parecer.
+2. **Medidor (G6), por executor.** Antes de cada disparo **e antes de a sessão principal começar uma construção** (tarefa `strong`), leia o uso **da conta que vai rodar o trabalho**. Codex: o Orca usa um `CODEX_HOME` próprio (seção C2); confira que há **uma** pasta de conta e leia o registro mais recente dela:
+   ```bash
+   CONTAS=$(ls -d "$APPDATA"/orca/codex-accounts/*/home); [ "$(echo "$CONTAS" | wc -l)" -eq 1 ] || echo "mais de uma conta: pare e confirme com o dono"
+   F=$(ls -t "$CONTAS"/sessions/*/*/*/*.jsonl | head -1)
+   python - "$F" <<'EOF'
+   import json, math, sys, time
+   last = None
+   for line in open(sys.argv[1], encoding="utf-8"):
+       try:
+           ev = json.loads(line)
+       except ValueError:  # linha ilegível (ex.: truncada): invalida a amostra anterior
+           last = None
+           continue
+       p = ev.get("payload") if isinstance(ev, dict) else None
+       if isinstance(p, dict) and p.get("type") == "token_count":
+           last = p.get("rate_limits")  # o MAIS RECENTE, mesmo se inválido
+   now, ok = time.time(), True
+   for name in ("primary", "secondary"):
+       w = last.get(name) if isinstance(last, dict) else None
+       u = w.get("used_percent") if isinstance(w, dict) else None
+       if not (type(u) in (int, float) and math.isfinite(u) and u >= 0
+               and type(w.get("resets_at")) is int):  # bool, negativo e NaN não valem
+           sys.exit("sem leitura válida: pare e pergunte ao dono")
+       print(name, w["used_percent"], w["resets_at"])
+       ok = ok and (w["used_percent"] < 80 or w["resets_at"] <= now)
+   sys.exit(0 if ok else "acima de 80%: não comece")
+   EOF
+   ```
+   O script lê **só o evento de uso mais recente** (`token_count`) do registro mais recente: `primary` é a janela de 5 h, `secondary` a semanal, `used_percent` o uso e `resets_at` a renovação em segundos Unix (janela com `resets_at` já passado está renovada). Ele sai com erro se alguma janela está em 80% ou mais, ou se a leitura falha (evento sem `rate_limits`, janela nula ou campo de outro tipo); nesse caso, não use uma amostra anterior. Só comece com saída 0. **Sem leitura válida dessa conta** (mais de uma conta, arquivo ausente, script com erro de leitura) e no Claude, que não tem leitura (FQ2), inclusive para a própria sessão principal: pergunte ao dono se o medidor do Orca está abaixo de 80% e até quando a janela vale; a resposta vale até esse horário. Só o ciclo já em andamento pode terminar sem nova leitura (FR8).
+3. **Limite atingido.** Se um agente mostra "usage limit" ou "rate limit" (`orca terminal read --terminal <h>`), feche o terminal (`orca terminal close --terminal <h>`); no aviso "Switch to ...?" não troque o modelo do `executors.md`. Espere a renovação **da janela que limitou aquele executor** (Codex: o `resets_at` do passo 2; Claude: a confirmação do dono) num comando em segundo plano do coordenador, que acorda a sessão quando termina:
+   ```bash
+   until [ "$(date +%s)" -ge <resets_at> ]; do sleep 60; done
+   ```
+   Depois, refaça o passo 2 e retome a **mesma** tarefa no worktree que já existe, com o mesmo `Cycle:`:
+   - Níveis 0–1: `orca agent launch --agent <id> --worktree branch:<branch> ...` (nunca `--worktree new-top-level`).
+   - Nível 2: lance o agente no mesmo worktree, pegue o handle (`orca terminal list --worktree branch:<branch>`) e faça um novo dispatch da mesma tarefa, `orca orchestration dispatch --environment local --task <task_id> --to <novo handle> --json`; passe a acompanhar o `dispatch_id` novo.
+4. **Merge.** Em qualquer nível com delegação, inclusive no 2 (onde substitui o passo 9 do loop), quem confere é o `fabrica merge-check`. Ele lê a política **da branch padrão** pela API (nunca a do PR) e só imprime o SHA do head (código 0, e nada mais no stdout) se: `delegated_owner = true`; no nível 2, o PR tem o label `level-2`; o review cruzado (G3) aprova esse mesmo commit, com o head e o corpo do PR iguais antes e depois da leitura dos reviews; e **cada** nome de `[checks]` aparece aprovado (`completed`/`success`) em **todas** as execuções desse commit. Bloqueio dá 1; falha de leitura dá 2. As mensagens são fixas e nunca repetem valores lidos.
+   ```bash
+   R=<dono>/<produto>; PR=<n>
+   SHA=$("$FABRICA" merge-check --repo "$R" --pr "$PR") \
+   && gh pr comment "$PR" --repo "$R" --body "Decisão delegada: merge — merge-check aprovou G1-G4 e o review em $SHA" \
+   && gh pr merge "$PR" --repo "$R" --merge --match-head-commit "$SHA"
+   ```
+   Se qualquer passo falhar, nada é mergeado: corrija a causa e rode o bloco de novo. PR empilhado: antes de apagar o branch base, `gh pr edit <próximo> --base main`.
+5. **Ciclos.** Com delegação, o label acompanha o `Cycle:` do PR: passe a issue de `cycle:0` para `cycle:1` **antes** da 1ª construção e suba um a cada `CHANGES_REQUESTED`, antes de relançar o construtor. Depois do 2º `CHANGES_REQUESTED`, se o construtor errou o que a spec já diz, o coordenador pode subir o tier para o 3º ciclo (registre a decisão; a contagem segue). **No 3º `CHANGES_REQUESTED`** (a issue já em `cycle:3`), não relance ninguém: são no máximo três construções e três revisões (FR8). Registre e bloqueie, nesta ordem, parando se o registro falhar:
+   ```bash
+   gh pr comment "$PR" --repo "$R" --body "Decisão delegada: reespecificar — <motivo>" \
+   && gh issue edit "$N" --repo "$R" --add-label needs-human \
+   && if [ "<nível>" = 2 ]; then orca orchestration task-update --environment local --id <task_id> --status blocked --result needs-human; fi
+   ```
+   A única decisão delegada é reespecificar: uma tarefa nova no `tasks.md` (`<ID>` novo, issue nova, contagem própria), com os achados como requisitos, revisada como qualquer PR; quando ela entra, feche o PR antigo com `Decisão delegada: reespecificado em <nova tarefa>`. Nunca há merge sem `REVIEW: APPROVED`. Achados `[minor]` de um review aprovado viram uma issue de acompanhamento, sem mexer no PR aprovado.
+6. **Depois do merge.** O coordenador atualiza o `levels.md` (concordância quando seguiu o revisor) e propõe as linhas do LEARNINGS; mudanças na fábrica seguem o fluxo normal da fábrica (tarefa, issue, revisor).
+7. **Continua com o dono:** segredos e dados reais (FNF1, FNF2, FF2-7), subir de nível, gastos novos e mudar a delegação ou o `policy.toml`. A cada 5 PRs mergeados por delegação, o coordenador lista os números no chat para a auditoria do dono (FRK1); se o dono discordar, `delegated_owner = false` e `Concordâncias seguidas: 0`.
 
 ## Rotina semanal: LEARNINGS (F-T11)
 

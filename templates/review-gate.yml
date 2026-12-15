@@ -1,0 +1,25 @@
+# fabrica: vX.Y.Z
+# Copie este arquivo para `.github/workflows/review-gate.yml` no repositório do produto e
+# substitua <OWNER> e <TAG>. Gate G3 (review cruzado), só no parecer: nenhum check `review`
+# nasce na abertura do PR nem a cada push (FR12: o `merge-check` exige todas as execuções
+# do commit aprovadas). O revisor publica o veredito como review do PR
+# (`gh pr review <n> --comment --body-file <arquivo>`), não como comentário simples.
+name: review-gate
+
+on:
+  pull_request_review:
+    types: [submitted, edited]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: <OWNER>/fabrica/actions/review-gate@<TAG>
+        with:
+          repo: ${{ github.repository }}
+          pr: ${{ github.event.pull_request.number }}
+          token: ${{ secrets.GITHUB_TOKEN }}

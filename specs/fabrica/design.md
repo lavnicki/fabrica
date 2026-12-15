@@ -131,6 +131,8 @@ Regras: o revisor **nunca** usa a mesma sessão do construtor nem herda o contex
 | Merge | Dono | Dono (anota se concordou com o revisor) | Auto-merge do GitHub se G1–G4 verdes e label `level-2` |
 | Registrar no LEARNINGS | Dono | Revisor + dono | Revisor; dono revisa semanalmente |
 
+Com **dono delegado** (FR12), as células "Dono" acima passam ao coordenador (sessão principal), que registra cada decisão como `Decisão delegada:` no PR (ou na issue, antes do PR), com três limites: a revisão do nível 0 vira um revisor independente lançado por ele (nunca ele mesmo); o merge, em qualquer nível (no 2, no lugar do auto-merge), só acontece depois de o `fabrica merge-check` aprovar o commit (G1–G4 no CI e `REVIEW: APPROVED`); e o 4º ciclo só sai por reespecificação, numa tarefa nova. Segredos, subir de nível e gastos continuam com o dono.
+
 As **flags exatas** da CLI do Orca entram no `runbook-orca.md` (tarefa F-T7), verificadas com `orca agent-context` e `orca <cmd> --help`, sem suposição.
 
 ## Gates (FR7)
@@ -166,7 +168,7 @@ As **flags exatas** da CLI do Orca entram no `runbook-orca.md` (tarefa F-T7), ve
 - No fim do mês do Codex: resumo no topo do LEARNINGS com a taxa de acerto por executor e tipo de tarefa, e a decisão de FQ3 registrada em ADR.
 
 ## Registro de nível (FR6)
-``.fabrica/levels.md` (no produto)` guarda o nível atual, a data de cada mudança, o motivo e um contador de "PRs seguidos em que o dono concordou com o revisor" (zera a cada discordância; sobe para o nível 2 em 10). Regressão em produção vinda de PR auto-aprovado → desce um nível, com uma linha no registro.
+``.fabrica/levels.md` (no produto)` guarda o nível atual, a data de cada mudança, o motivo e um contador de "PRs seguidos em que o dono concordou com o revisor" (zera a cada discordância; sobe para o nível 2 em 10). Regressão em produção vinda de PR auto-aprovado → desce um nível, com uma linha no registro. A parte que a máquina lê fica no `.fabrica/policy.toml` (TOML estrito, mudado junto com o `levels.md` e só pelo dono): `level`, `delegated_owner` e, em `[checks]`, os nomes exatos dos check runs que provam G1–G4 (FR12). Markdown não serve de política: recuo, bloco de código e link criam ambiguidade (F-T14, F-T15 e F-T18 reespecificadas por isso). PR mergeado por delegação conta como concordância quando o coordenador seguiu o revisor.
 
 ## Custo
 Tudo dentro das assinaturas (Claude, ChatGPT) e do free tier do GitHub Actions (repositório privado: 2.000 min/mês. Estimativa: ~6 min por PR × ~60 PRs/mês ≈ 360 min). Sem API paga.
@@ -220,4 +222,5 @@ Tudo dentro das assinaturas (Claude, ChatGPT) e do free tier do GitHub Actions (
 | FRK3 | O loop queima a janela da assinatura | G6 (máx. 3 ciclos) + pausa em 80% | Coordenador |
 | FRK4 | Tarefas vagas geram retrabalho | FM4 acima de 3 ciclos médios → reespecificar as tarefas no main | Dono |
 | FRK6 | Produto e fábrica divergem de versão (templates copiados ficam velhos) | `.fabrica/version` + cabeçalho de versão nos arquivos copiados; `fabrica_tools` ganha um `check-templates` quando houver 2º produto | Dono |
+| FRK7 | Com dono delegado, o coordenador força PRs para destravar a fila | Sem merge sem `REVIEW: APPROVED` e `merge-check`; 4º ciclo só por reespecificação; cada decisão registrada antes de executar; auditoria de 1 em 5 pelo dono; discordância desliga a delegação | Dono |
 | FRK5 | A cota de CI acaba | Cache de pip/uv, testes de isolamento só quando `db/` ou `migrations/` mudam (paths filter), e monitorar | Fábrica |

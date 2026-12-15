@@ -267,8 +267,8 @@ def run(args: argparse.Namespace, runner: GhRunner = default_runner) -> int:
         TypeError,
         AttributeError,
         ValueError,
-    ) as error:
-        print(f"merge-check: falha ao ler {stage} ({type(error).__name__})", file=sys.stderr)
+    ):
+        print(f"merge-check: falha ao ler {stage}", file=sys.stderr)
         return 2
     review = review_gate.evaluate(pr_body, comments, sha)
     if not sha == head == head_after:

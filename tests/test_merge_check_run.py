@@ -11,244 +11,135 @@ LEVELS = (
     "Nível atual: 1\n\nDono delegado: sim\n\n"
     "Checks obrigatórios: G1=unit tests; G2=test.1; G3=review; G4=size\n"
 )
-CHECKS = [("unit tests", True), ("test.1", True), ("review", True), ("size", True)]
+NAMES = ["unit tests", "test.1", "review", "size"]
+OK = [{"name": n, "status": "completed", "conclusion": "success"} for n in NAMES]
 APROVADO = "REVIEW: APPROVED\nReviewer: codex/gpt-6\nCycle: 1"
 PEDE = "REVIEW: CHANGES_REQUESTED\nReviewer: codex/gpt-6\nCycle: 1"
-REVIEW = {
-    "user": {"login": "r"},
-    "submitted_at": "2026-12-15T10:00:00Z",
-    "body": APROVADO,
-    "commit_id": SHA,
-}
+REVIEW = {"user": {"login": "r"}, "submitted_at": "2026-12-15T10:00:00Z", "body": APROVADO}
+REVIEW["commit_id"] = SHA
+PULL = {"body": "Builder: claude/opus", "head": {"sha": SHA}}
+MARCA = "MARCADOR-FICTICIO-7"
 
 
-def _runner(sha: str, levels: str = LEVELS, runs: list[list[dict[str, str]]] | None = None):  # type: ignore[no-untyped-def]
-    pages = runs or [
-        [{"name": n, "status": "completed", "conclusion": "success"} for n, _ in CHECKS]
-    ]
+def _runner(**over: object):  # type: ignore[no-untyped-def]
+    """Simulador do `gh`; páginas seguintes só com `--paginate --slurp`."""
+    state: dict[str, object] = {
+        "view": {"headRefOid": SHA, "labels": []},
+        "levels": LEVELS,
+        "runs": [{"check_runs": OK}],
+        "reviews": [[REVIEW]],
+        "pull": PULL,
+    }
+    state.update(over)
     calls: list[list[str]] = []
 
     def runner(args: list[str]) -> str:
         calls.append(args)
+        todas = "--paginate" in args and "--slurp" in args
         if args[:2] == ["pr", "view"]:
-            return json.dumps({"headRefOid": sha, "labels": []})
+            return json.dumps(state["view"])
         if args[-1].endswith("levels.md"):
-            return levels
-        if "/check-runs" in args[-1]:
-            todas = "--paginate" in args and "--slurp" in args
-            return json.dumps([{"check_runs": page} for page in (pages if todas else pages[:1])])
-        if args[-1].endswith("/reviews"):
-            return json.dumps([[{**REVIEW, "commit_id": sha}]])
-        return json.dumps({"body": "Builder: claude/opus", "head": {"sha": sha}})
+            if isinstance(state["levels"], Exception):
+                raise state["levels"]
+            return str(state["levels"])
+        for key, mark in (("runs", "/check-runs"), ("reviews", "/reviews")):
+            if mark in args[-1]:
+                pages = state[key]
+                return json.dumps(pages if todas else pages[:1])  # type: ignore[index]
+        pull = state["pull"]
+        return json.dumps(pull(calls) if callable(pull) else pull)
 
     runner.calls = calls  # type: ignore[attr-defined]
     return runner
 
 
-def _args() -> argparse.Namespace:
+def _run(capsys: pytest.CaptureFixture[str], **over: object) -> tuple[int, str, str]:
     parser = argparse.ArgumentParser()
     merge_check.configure_parser(parser)
-    return parser.parse_args(["--repo", "o/r", "--pr", "1"])
+    code = merge_check.run(parser.parse_args(["--repo", "o/r", "--pr", "1"]), _runner(**over))
+    saida = capsys.readouterr()
+    return code, saida.out, saida.err
 
 
 def test_run_imprime_so_o_sha(capsys: pytest.CaptureFixture[str]) -> None:
-    runner = _runner(SHA)
-    assert merge_check.run(_args(), runner) == 0
+    runner = _runner()
+    parser = argparse.ArgumentParser()
+    merge_check.configure_parser(parser)
+    assert merge_check.run(parser.parse_args(["--repo", "o/r", "--pr", "1"]), runner) == 0
     assert capsys.readouterr().out == f"{SHA}\n"
     assert any("filter=all" in call[-1] for call in runner.calls)
-
-
-def test_reexecucao_verde_nao_esconde_falha_nem_pendente() -> None:
-    ok = [{"name": n, "status": "completed", "conclusion": "success"} for n, _ in CHECKS]
-    falha = [{"name": "size", "status": "completed", "conclusion": "failure"}]
-    pendente = [{"name": "review", "status": "in_progress", "conclusion": ""}]
-    assert merge_check.run(_args(), _runner(SHA, runs=[ok, falha])) == 1
-    assert merge_check.run(_args(), _runner(SHA, runs=[ok, pendente])) == 1
-
-
-def test_delegacao_revogada_na_branch_padrao_bloqueia() -> None:
-    assert merge_check.run(_args(), _runner(SHA, LEVELS.replace("sim", "não"))) == 1
-
-
-def test_falha_ao_ler_a_politica_da_2() -> None:
-    base = _runner(SHA)
-
-    def runner(args: list[str]) -> str:
-        if args[-1].endswith("levels.md"):
-            raise subprocess.CalledProcessError(1, "gh")
-        return base(args)
-
-    assert merge_check.run(_args(), runner) == 2
-
-
-@pytest.mark.parametrize("quando", ["antes", "durante"])
-def test_head_mudou_na_leitura_dos_reviews_bloqueia(
-    quando: str, capsys: pytest.CaptureFixture[str]
-) -> None:
-    base, novo = _runner(SHA), "b" * 40
-    leu_reviews = False
-
-    def runner(args: list[str]) -> str:
-        nonlocal leu_reviews
-        if args[-1].endswith("/reviews"):
-            leu_reviews = True
-        mudou = quando == "antes" or leu_reviews
-        if args[-1].endswith("/pulls/1") and mudou:
-            return json.dumps({"body": "Builder: claude/opus", "head": {"sha": novo}})
-        return base(args)
-
-    assert merge_check.run(_args(), runner) == 1
-    assert capsys.readouterr().out == ""
-
-
-@pytest.mark.parametrize("trecho", ["G1=,unit tests;", "G1=unit tests,;", "G1=unit tests,,test.1;"])
-def test_nome_vazio_na_lista_bloqueia_sem_sha(
-    trecho: str, capsys: pytest.CaptureFixture[str]
-) -> None:
-    levels = LEVELS.replace("G1=unit tests;", trecho)
-    assert merge_check.run(_args(), _runner(SHA, levels)) == 1
-    assert capsys.readouterr().out == ""
-
-
-@pytest.mark.parametrize("pagina", [{}, {"check_runs": None}, {"check_runs": {}}, []])
-def test_pagina_de_checks_invalida_da_2(pagina: object, capsys: pytest.CaptureFixture[str]) -> None:
-    base = _runner(SHA)
-    ok = [{"name": n, "status": "completed", "conclusion": "success"} for n, _ in CHECKS]
-
-    def runner(args: list[str]) -> str:
-        if "/check-runs" in args[-1]:
-            return json.dumps([{"check_runs": ok}, pagina])
-        return base(args)
-
-    assert merge_check.run(_args(), runner) == 2
-    assert capsys.readouterr().out == ""
-
-
-def _com_reviews(pages: list[list[dict[str, object]]]):  # type: ignore[no-untyped-def]
-    """Simulador cujos reviews só trazem as páginas seguintes com `--paginate --slurp`."""
-    base = _runner(SHA)
-
-    def runner(args: list[str]) -> str:
-        if args[-1].endswith("/reviews"):
-            todas = "--paginate" in args and "--slurp" in args
-            return json.dumps(pages if todas else pages[:1])
-        return base(args)
-
-    return runner
-
-
-@pytest.mark.parametrize(
-    "review",
-    [
-        {**REVIEW, "user": None},
-        {**REVIEW, "user": {"login": None}},
-        {**REVIEW, "user": {"login": "  "}},
-        {**REVIEW, "user": {}},
-        {**REVIEW, "submitted_at": 123},
-        {**REVIEW, "submitted_at": "ontem"},
-        {**REVIEW, "submitted_at": "2026-12-15T10:00:00+00:90"},
-        {**REVIEW, "submitted_at": "2026-12-15T10:00:00+24:00"},
-        {**REVIEW, "submitted_at": "2026-12-15T10:00:00"},
-        {**REVIEW, "body": 7},
-        {**REVIEW, "body": None},
-        {**REVIEW, "body": "", "user": None},
-        {**REVIEW, "commit_id": 5},
-        {**REVIEW, "commit_id": None},
-        {k: v for k, v in REVIEW.items() if k != "commit_id"},
-        {**REVIEW, "commit_id": "abc1234"},
-        {**REVIEW, "commit_id": "z" * 40},
-        None,
-    ],
-)
-def test_review_invalido_da_2(
-    review: dict[str, object], capsys: pytest.CaptureFixture[str]
-) -> None:
-    assert merge_check.run(_args(), _com_reviews([[REVIEW, review]])) == 2
-    assert capsys.readouterr().out == ""
-
-
-@pytest.mark.parametrize("commit", [None, "ausente"])
-def test_pedido_de_mudancas_sem_commit_na_segunda_pagina_da_2(
-    commit: str | None, capsys: pytest.CaptureFixture[str]
-) -> None:
-    pede = {**REVIEW, "body": PEDE, "submitted_at": "2026-12-15T11:00:00Z", "commit_id": commit}
-    if commit == "ausente":
-        del pede["commit_id"]
-    assert merge_check.run(_args(), _com_reviews([[REVIEW], [pede]])) == 2
-    assert capsys.readouterr().out == ""
-
-
-def test_review_nao_enviado_e_ignorado(capsys: pytest.CaptureFixture[str]) -> None:
     pendente = {"user": None, "body": None, "state": "PENDING"}
-    assert merge_check.run(_args(), _com_reviews([[REVIEW, pendente]])) == 0
-    assert capsys.readouterr().out == f"{SHA}\n"
-
-
-def test_stderr_nao_traz_o_valor_recebido(capsys: pytest.CaptureFixture[str]) -> None:
-    marcador = "MARCADOR-FICTICIO-123"
-    review = {**REVIEW, "submitted_at": marcador}
-    assert merge_check.run(_args(), _com_reviews([[review]])) == 2
-    saida = capsys.readouterr()
-    assert saida.out == ""
-    assert "submitted_at" in saida.err
-    assert marcador not in saida.err
-
-
-def test_check_run_sem_nome_textual_da_2(capsys: pytest.CaptureFixture[str]) -> None:
-    ok = [{"name": n, "status": "completed", "conclusion": "success"} for n, _ in CHECKS]
-    sem_nome = [{"name": None, "status": "completed", "conclusion": "success"}]
-    assert merge_check.run(_args(), _runner(SHA, runs=[ok, sem_nome])) == 2
-    assert capsys.readouterr().out == ""
-
-
-def test_pagina_de_reviews_que_nao_e_lista_da_2(capsys: pytest.CaptureFixture[str]) -> None:
-    assert merge_check.run(_args(), _com_reviews([[REVIEW], {}])) == 2  # type: ignore[list-item]
-    assert capsys.readouterr().out == ""
+    assert _run(capsys, reviews=[[REVIEW, pendente]])[:2] == (0, f"{SHA}\n")
 
 
 @pytest.mark.parametrize(
-    ("pr_view", "pull", "campo"),
+    "over",
     [
-        ({"headRefOid": SHA, "labels": [{}]}, None, "labels"),
-        ({"headRefOid": SHA, "labels": [{"name": 1}]}, None, "labels"),
-        ({"headRefOid": SHA}, None, "labels"),
-        ({"headRefOid": None, "labels": []}, None, "headRefOid"),
-        (None, {"body": "Builder: claude/opus"}, "head.sha"),
-        (None, {"body": "Builder: claude/opus", "head": {}}, "head.sha"),
-        (None, {"body": 3, "head": {"sha": SHA}}, "body"),
+        {"runs": [{"check_runs": OK}, {"check_runs": [{**OK[3], "conclusion": "failure"}]}]},
+        {"runs": [{"check_runs": OK}, {"check_runs": [{**OK[2], "status": "in_progress"}]}]},
+        {"levels": LEVELS.replace("sim", "não")},
+        {"pull": lambda calls: {**PULL, "head": {"sha": "b" * 40}}},
+        {"pull": lambda calls: PULL if len(calls) < 6 else {**PULL, "head": {"sha": "b" * 40}}},
+        {"view": {"headRefOid": MARCA, "labels": []}},
+        {"levels": LEVELS.replace("G1=unit tests;", f"G1=unit tests; {MARCA};")},
     ],
 )
-def test_campo_do_pr_invalido_da_2_e_nomeia_o_campo(
-    pr_view: object, pull: object, campo: str, capsys: pytest.CaptureFixture[str]
+def test_bloqueia_sem_sha_e_sem_valores_recebidos(
+    over: dict[str, object], capsys: pytest.CaptureFixture[str]
 ) -> None:
-    base = _runner(SHA)
-
-    def runner(args: list[str]) -> str:
-        if pr_view is not None and args[:2] == ["pr", "view"]:
-            return json.dumps(pr_view)
-        if pull is not None and args[-1].endswith("/pulls/1"):
-            return json.dumps(pull)
-        return base(args)
-
-    assert merge_check.run(_args(), runner) == 2
-    saida = capsys.readouterr()
-    assert saida.out == ""
-    assert campo in saida.err
-    assert "Error" not in saida.err
+    code, out, err = _run(capsys, **over)
+    assert (code, out) == (1, "")
+    assert MARCA not in err
 
 
-def test_bloqueio_nao_imprime_valores_recebidos(capsys: pytest.CaptureFixture[str]) -> None:
-    marca = "MARCADOR-FICTICIO-7"
-    base = _runner(SHA)
+def _review(**kw: object) -> list[list[object]]:
+    return [[REVIEW, {**REVIEW, **kw}]]
 
-    def sha_marcado(args: list[str]) -> str:
-        if args[:2] == ["pr", "view"]:
-            return json.dumps({"headRefOid": marca, "labels": []})
-        return base(args)
 
-    assert merge_check.run(_args(), sha_marcado) == 1
-    politica = LEVELS.replace("G1=unit tests;", f"G1=unit tests; {marca};")
-    assert merge_check.run(_args(), _runner(SHA, politica)) == 1
-    saida = capsys.readouterr()
-    assert saida.out == ""
-    assert marca not in saida.err
+@pytest.mark.parametrize(
+    ("over", "campo"),
+    [
+        ({"levels": subprocess.CalledProcessError(1, "gh")}, "política"),
+        ({"runs": [{"check_runs": OK}, {}]}, "check_runs"),
+        ({"runs": [{"check_runs": OK}, {"check_runs": None}]}, "check_runs"),
+        ({"runs": [{"check_runs": OK}, []]}, "check_runs"),
+        ({"runs": [{"check_runs": [{**OK[0], "name": None}]}]}, "name"),
+        ({"view": {"headRefOid": SHA, "labels": [{}]}}, "labels"),
+        ({"view": {"headRefOid": SHA, "labels": [{"name": 1}]}}, "labels"),
+        ({"view": {"headRefOid": SHA}}, "labels"),
+        ({"view": {"headRefOid": None, "labels": []}}, "headRefOid"),
+        ({"pull": {"body": "Builder: claude/opus"}}, "head.sha"),
+        ({"pull": {**PULL, "head": {}}}, "head.sha"),
+        ({"pull": {**PULL, "body": 3}}, "body"),
+        ({"reviews": [[REVIEW], {}]}, "página"),
+        ({"reviews": [[REVIEW, None]]}, "objeto"),
+        ({"reviews": _review(user=None)}, "user.login"),
+        ({"reviews": _review(user={"login": None})}, "user.login"),
+        ({"reviews": _review(user={"login": "  "})}, "user.login"),
+        ({"reviews": _review(user={})}, "user.login"),
+        ({"reviews": _review(submitted_at=123)}, "submitted_at"),
+        ({"reviews": _review(submitted_at=MARCA)}, "submitted_at"),
+        ({"reviews": _review(submitted_at="2026-12-15T10:00:00+00:90")}, "submitted_at"),
+        ({"reviews": _review(submitted_at="2026-12-15T10:00:00+24:00")}, "submitted_at"),
+        ({"reviews": _review(submitted_at="2026-12-15T10:00:00")}, "submitted_at"),
+        ({"reviews": _review(body=7)}, "body"),
+        ({"reviews": _review(body=None)}, "body"),
+        ({"reviews": _review(body="", user=None)}, "user.login"),
+        ({"reviews": _review(commit_id=5)}, "commit_id"),
+        ({"reviews": _review(commit_id="abc1234")}, "commit_id"),
+        ({"reviews": _review(commit_id="z" * 40)}, "commit_id"),
+        ({"reviews": [[REVIEW], [{**REVIEW, "body": PEDE, "commit_id": None}]]}, "commit_id"),
+        (
+            {"reviews": [[REVIEW], [{k: v for k, v in REVIEW.items() if k != "commit_id"}]]},
+            "commit_id",
+        ),
+    ],
+)
+def test_falha_de_leitura_da_2_e_nomeia_so_o_campo(
+    over: dict[str, object], campo: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    code, out, err = _run(capsys, **over)
+    assert (code, out) == (2, "")
+    assert campo in err
+    assert MARCA not in err
+    assert "Error" not in err

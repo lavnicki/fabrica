@@ -107,6 +107,11 @@ def evaluate(
     return GateResult(True, "merge liberado")
 
 
+def _lower_sha(value: str) -> str:
+    """SHA válido em minúsculas: o G3 compara `commit_id` e head como texto."""
+    return value.lower() if _SHA.fullmatch(value) else value
+
+
 def fetch_policy(repo: str, runner: GhRunner) -> Policy:
     """Política vigente: o `.fabrica/policy.toml` da branch padrão, nunca o do PR."""
     path = f"repos/{repo}/contents/{POLICY_PATH}"
@@ -140,7 +145,7 @@ def fetch_state(
         isinstance(label, dict) and isinstance(label.get("name"), str) for label in raw_labels
     ):
         raise ReadError("PR com 'labels[].name' ausente ou inválido")
-    sha, labels = raw_sha, [label["name"] for label in raw_labels]
+    sha, labels = _lower_sha(raw_sha), [label["name"] for label in raw_labels]
     if not _SHA.fullmatch(sha):
         return sha, labels, []
     path = f"repos/{repo}/commits/{sha}/check-runs?filter=all&per_page=100"
@@ -170,7 +175,7 @@ def fetch_pr(repo: str, pr: int, runner: GhRunner) -> tuple[str, str]:
         raise ReadError("PR com 'body' que não é texto")
     if not isinstance(sha, str) or not _SHA.fullmatch(sha):
         raise ReadError("PR sem 'head.sha' válido")
-    return body or "", sha
+    return body or "", sha.lower()
 
 
 def _time(value: str) -> datetime:
@@ -215,7 +220,7 @@ def fetch_reviews(repo: str, pr: int, runner: GhRunner) -> list[Comment]:
                 raise ReadError("review com 'submitted_at' que não é texto")
             when = _time(submitted)
             if body:
-                comments.append(Comment(login, when, body, commit))
+                comments.append(Comment(login, when, body, commit.lower()))
     return comments
 
 

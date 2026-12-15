@@ -24,6 +24,12 @@ REVIEW = {"user": {"login": "r"}, "submitted_at": "2026-12-15T10:00:00Z", "body"
 REVIEW["commit_id"] = SHA
 PULL = {"body": "Builder: claude/opus", "head": {"sha": SHA}}
 MARCA = "MARCADOR-FICTICIO-7"
+POLICY_CALL = [
+    "api",
+    "-H",
+    "Accept: application/vnd.github.raw",
+    "repos/o/r/contents/.fabrica/policy.toml",
+]
 
 
 def _runner(**over: object):  # type: ignore[no-untyped-def]
@@ -43,7 +49,7 @@ def _runner(**over: object):  # type: ignore[no-untyped-def]
         todas = "--paginate" in args and "--slurp" in args
         if args[:2] == ["pr", "view"]:
             return json.dumps(state["view"])
-        if args[-1].endswith("policy.toml"):
+        if args == POLICY_CALL:
             if isinstance(state["levels"], Exception):
                 raise state["levels"]
             return str(state["levels"])
@@ -75,6 +81,7 @@ def test_run_imprime_so_o_sha(capsys: pytest.CaptureFixture[str]) -> None:
     assert merge_check.run(parser.parse_args(["--repo", "o/r", "--pr", "1"]), runner) == 0
     assert capsys.readouterr().out == f"{SHA}\n"
     assert any("filter=all" in call[-1] for call in runner.calls)
+    assert POLICY_CALL in runner.calls  # branch padrão: caminho exato, sem `ref`
     pendente = {"user": None, "body": None, "state": "PENDING"}
     assert _run(capsys, reviews=[[REVIEW, pendente]])[:2] == (0, f"{SHA}\n")
 
@@ -158,10 +165,11 @@ def test_falha_de_leitura_da_2_e_nomeia_so_o_campo(
     assert "Error" not in err
 
 
+@pytest.mark.parametrize("commit", [SHA, SHA.upper()])
 def test_aprovacao_revogada_na_segunda_pagina_bloqueia_pelo_g3(
-    capsys: pytest.CaptureFixture[str],
+    commit: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    pede = {**REVIEW, "body": PEDE, "submitted_at": "2026-12-15T11:00:00Z"}
+    pede = {**REVIEW, "body": PEDE, "submitted_at": "2026-12-15T11:00:00Z", "commit_id": commit}
     code, out, err = _run(capsys, reviews=[[REVIEW], [pede]])
     assert (code, out) == (1, "")
     assert "G3: sem review cruzado aprovado no commit atual" in err
@@ -174,3 +182,9 @@ def test_builder_trocado_durante_a_conferencia_bloqueia_pelo_g3(
     code, out, err = _run(capsys, pull=lambda calls: PULL if len(calls) < 6 else revisor)
     assert (code, out) == (1, "")
     assert "G3: sem review cruzado aprovado no commit atual" in err
+
+
+def test_sha_maiusculo_no_head_e_normalizado(capsys: pytest.CaptureFixture[str]) -> None:
+    view = {"headRefOid": SHA.upper(), "labels": []}
+    pull = {**PULL, "head": {"sha": SHA.upper()}}
+    assert _run(capsys, view=view, pull=pull)[:2] == (0, f"{SHA}\n")

@@ -143,24 +143,34 @@
   - do not touch: `LEARNINGS.md`
   - done when: testes com 3 comentários de exemplo (aprovado sem achados, mudanças com blocker, comentário fora do formato) — test: `pytest tests/test_collect_learnings.py -q`
 
-- [ ] **F-T13 Dono delegado (reespecificação da F-T12)** — covers [FR12, FR6, FR8, FF2-9] — tier: strong — (depends on F-T8)
+- [ ] **F-T14 `fabrica merge-check`** — covers [FR12, FR7, F-ADR-02] — tier: strong — (depends on F-T6)
+  - Quebra da F-T13 (G4: o PR passava de 400 linhas). Herda a contagem de ciclos da F-T13 (começa em `cycle:3`).
+  - files: criar `src/fabrica_tools/merge_check.py`, `tests/test_merge_check.py`; editar `src/fabrica_tools/cli.py` e `tests/test_smoke.py` (registrar `merge-check`)
+  - inputs/outputs:
+    - `fabrica merge-check --repo OWNER/NAME --pr N [--worktree P]`: imprime **só** o SHA liberado no stdout e devolve 0; bloqueia com 1; falha de leitura (política, PR, git) dá 2.
+    - A política vem do `.fabrica/levels.md` **da branch padrão** (API, controlada pelo dono), nunca do PR: `Nível atual`, `Dono delegado: sim`, `Checks obrigatórios: G1=a, b; G2=...; G3=...; G4=...` (nomes exatos por gate, separados por vírgula, ou `check local`).
+    - Bloqueia com: SHA fora de 40 hex; sem delegação; nível 2 sem o label `level-2`; `review-gate` reprovado nesse commit; gate sem configuração ou com `<...>`; check ausente, pendente ou reprovado nos check runs **desse commit** (nome comparado literalmente; check repetido exige todos aprovados); `check local` que não passou com o HEAD no commit e a árvore limpa antes e depois.
+    - O check local (`scripts/check.py` do worktree) só roda depois de todo o resto passar, com a saída no stderr.
+  - follow: spec, FR12; `review_gate.py` (reuso de `fetch`/`evaluate`)
+  - do not touch: os demais arquivos de `src/`
+  - done when: os testes cobrem cada bloqueio e a liberação, com repositório git real para o check local (stdout só com o SHA quando o check imprime algo; HEAD trocado durante o check) e sem rodar o check quando o PR já está bloqueado ou a delegação foi revogada na branch padrão — test: `pytest tests/test_merge_check.py -q && python scripts/check.py`
+- [ ] **F-T13 Dono delegado (reespecificação da F-T12)** — covers [FR12, FR6, FR8, FF2-9] — tier: strong — (depends on F-T8, F-T14)
   - Substitui a F-T12 (PR #9, `needs-human` no 3º ciclo, 2026-12-15): os achados dos três ciclos viraram requisitos abaixo.
-  - files: criar `src/fabrica_tools/merge_check.py`, `tests/test_merge_check.py`; editar `src/fabrica_tools/cli.py`, `tests/test_smoke.py` (registrar `merge-check`), `specs/fabrica/spec.md`, `specs/fabrica/design.md`, `specs/fabrica/tasks.md`, `runbook-orca.md`, `templates/levels.md`
+  - files: editar `specs/fabrica/spec.md`, `specs/fabrica/design.md`, `specs/fabrica/tasks.md`, `runbook-orca.md`, `templates/levels.md`
   - inputs/outputs:
     - `spec.md`: FR12 (o que o coordenador decide, a política do 4º ciclo, o medidor sem leitura, o que continua só do dono) e FF2-9.
     - `design.md`: nota em "Fluxo por nível", campo `Dono delegado` em "Registro de nível" e risco FRK7.
     - `runbook-orca.md`: seção "Dono delegado" com os comandos (merge, `needs-human` com decisão, retomada após limite) e onde cada passo dos níveis 0–2 muda.
     - `templates/levels.md`: linhas `Dono delegado: não` e `Checks obrigatórios: G1=...; G2=...; G3=review; G4=size` (nomes exatos dos checks do CI por gate, ou `check local`).
-    - `merge_check.py` (`fabrica merge-check --repo --pr [--levels] [--worktree]`): funções puras `parse_levels` e `evaluate` e a CLI, que imprime o SHA liberado (0), bloqueia (1) ou falha a leitura (2). Bloqueia com SHA fora de 40 hex, sem delegação, nível 2 sem `level-2`, `review-gate` reprovado no commit, gate sem configuração ou com `<...>`, check ausente, pendente ou reprovado nos check runs do commit (nome comparado literalmente), e `check local` que não passou com o HEAD no commit e a árvore limpa antes e depois. A política vem do `.fabrica/levels.md` da branch padrão (API), nunca do PR; o check local só roda depois de o resto passar, com a saída no stderr (o stdout é só o SHA); falha de leitura, inclusive de git, dá 2.
-    - O merge delegado no runbook é `SHA=$(fabrica merge-check ...) && comentário && gh pr merge --match-head-commit "$SHA"`.
+    - O merge delegado no runbook é `SHA=$(fabrica merge-check ...) && comentário && gh pr merge --match-head-commit "$SHA"` (o comando é da F-T14).
     - O medidor vale também antes de a sessão principal iniciar uma construção; o Claude, sem leitura, exige a confirmação do dono, válida até a renovação da janela que ele informar.
     - A retomada após limite no nível 2 faz um novo dispatch da mesma tarefa para o terminal substituto.
   - follow: spec, FR12; design, "Fluxo por nível"
-  - do not touch: os demais arquivos de `src/` (só `merge_check.py` e `cli.py` mudam), `actions/`, `LEARNINGS.md`
-  - done when: `tests/test_merge_check.py` cobre cada bloqueio acima (inclusive `null` como SHA, `testX1` no lugar de `test.1`, nome com espaço, check duplicado com um reprovado, check local em outro commit, com HEAD trocado durante o check ou com árvore suja, delegação revogada na branch padrão, check local que não roda quando o PR já está bloqueado, stdout só com o SHA quando o check imprime algo, worktree inválido) e a liberação; o runbook descreve o fluxo com delegação sem contradizer FR6–FR8; `python scripts/check.py` passa — test: `pytest tests/test_merge_check.py -q && python scripts/check.py`
+  - do not touch: `src/`, `tests/`, `actions/`, `LEARNINGS.md`
+  - done when: o runbook descreve o fluxo com delegação sem contradizer FR6–FR8, com o merge pelo `fabrica merge-check` e a sequência de `needs-human` encadeada; o template tem `Dono delegado` e `Checks obrigatórios` por gate; `python scripts/check.py` passa — test: `python scripts/check.py`
 
 ## Contagem por tier
 - light: 2 (F-T1, F-T10)
 - standard: 7 (F-T2, F-T4, F-T5, F-T6, F-T7, F-T8, F-T11)
-- strong: 2 (F-T3, F-T13; a F-T12 foi reespecificada na F-T13)
+- strong: 3 (F-T3, F-T13, F-T14; a F-T12 foi reespecificada na F-T13)
 - human: 1 (F-T9)

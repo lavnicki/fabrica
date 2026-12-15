@@ -86,6 +86,15 @@ def test_libera_e_nivel_2_com_label() -> None:
         ),
         ("\ufeffDono delegado: não\n" + LEVELS, "Dono"),
         ("Dono delegado: não\r" + LEVELS, "Dono"),
+        (LEVELS + "Nivel atual: 3\n", "Nível"),
+        (
+            LEVELS
+            + "".join(chr(ord(c) + 0xFEE0) if c != " " else c for c in "Dono delegado")
+            + ": não\n",
+            "Dono",
+        ),
+        (LEVELS + "Dono-delegado: não\n", "Dono"),
+        (LEVELS.replace("Dono delegado: sim", "DONO DELEGADO: sim"), "Dono"),
         (
             LEVELS.replace(
                 "Dono delegado: sim\n", "Dono delegado: sim\n\u200bDono delegado: não\n"

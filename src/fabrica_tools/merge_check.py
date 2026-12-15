@@ -31,21 +31,28 @@ def _visible(text: str) -> str:
     return "".join(char for char in normalized if unicodedata.category(char) != "Cf")
 
 
+def _fold(text: str) -> str:
+    """Forma de comparação: compatibilidade (NFKD), sem acentos e sem caixa."""
+    decomposed = unicodedata.normalize("NFKD", text)
+    return "".join(char for char in decomposed if not unicodedata.combining(char)).casefold()
+
+
 def _single(text: str, key: str) -> str | None:
     """Valor da única declaração `<key>: valor`; ausente, repetida ou fora do formato → None.
 
-    Toda linha (qualquer quebra: LF, CRLF, CR isolado) que cite a chave seguida de `:`,
-    em qualquer caixa e com qualquer recuo ou marcação (`-`, `**`), conta como declaração.
-    Só vale se houver exatamente uma e ela for a linha simples `<key>: valor`.
+    Toda linha (qualquer quebra: LF, CRLF, CR isolado) que cite a chave seguida de `:`
+    conta como declaração: em qualquer caixa, com ou sem acento, em largura total, com
+    qualquer separador entre as palavras e qualquer recuo ou marcação (`-`, `**`). Só vale
+    se houver exatamente uma e ela for a linha simples `<key>: valor`.
     """
-    wanted = key.casefold()
-    mention = re.compile(rf"{re.escape(wanted)}[\W_]*:")
+    words = _fold(key).split()
+    mention = re.compile(r"[\W_]+".join(map(re.escape, words)) + r"[\W_]*:")
     lines = [_visible(line).strip() for line in text.splitlines()]
-    found = [line for line in lines if mention.search(line.casefold())]
+    found = [line for line in lines if mention.search(_fold(line))]
     if len(found) != 1:
         return None
     name, _, value = found[0].partition(":")
-    return value.strip() if name.strip().casefold() == wanted else None
+    return value.strip() if name.strip() == key else None
 
 
 def parse_levels(text: str) -> Levels:

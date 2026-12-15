@@ -7,10 +7,15 @@ import pytest
 from fabrica_tools import merge_check
 
 SHA = "a" * 40
-LEVELS = (
-    "Nível atual: 1\n\nDono delegado: sim\n\n"
-    "Checks obrigatórios: G1=unit tests; G2=test.1; G3=review; G4=size\n"
-)
+LEVELS = """level = 1
+delegated_owner = true
+
+[checks]
+G1 = ["unit tests"]
+G2 = ["test.1"]
+G3 = ["review"]
+G4 = ["size"]
+"""
 NAMES = ["unit tests", "test.1", "review", "size"]
 OK = [{"name": n, "status": "completed", "conclusion": "success"} for n in NAMES]
 APROVADO = "REVIEW: APPROVED\nReviewer: codex/gpt-6\nCycle: 1"
@@ -38,7 +43,7 @@ def _runner(**over: object):  # type: ignore[no-untyped-def]
         todas = "--paginate" in args and "--slurp" in args
         if args[:2] == ["pr", "view"]:
             return json.dumps(state["view"])
-        if args[-1].endswith("levels.md"):
+        if args[-1].endswith("policy.toml"):
             if isinstance(state["levels"], Exception):
                 raise state["levels"]
             return str(state["levels"])
@@ -77,11 +82,12 @@ def test_run_imprime_so_o_sha(capsys: pytest.CaptureFixture[str]) -> None:
     [
         {"runs": [{"check_runs": OK}, {"check_runs": [{**OK[3], "conclusion": "failure"}]}]},
         {"runs": [{"check_runs": OK}, {"check_runs": [{**OK[2], "status": "in_progress"}]}]},
-        {"levels": LEVELS.replace("sim", "não")},
+        {"levels": LEVELS.replace("true", "false")},
         {"pull": lambda calls: {**PULL, "head": {"sha": "b" * 40}}},
         {"pull": lambda calls: PULL if len(calls) < 6 else {**PULL, "head": {"sha": "b" * 40}}},
         {"view": {"headRefOid": MARCA, "labels": []}},
-        {"levels": LEVELS.replace("G1=unit tests;", f"G1=unit tests; {MARCA};")},
+        {"levels": LEVELS.replace('G1 = ["unit tests"]', f'G1 = ["{MARCA}"]')},
+        {"levels": LEVELS + f"{MARCA}\n"},
     ],
 )
 def test_bloqueia_sem_sha_e_sem_valores_recebidos(
@@ -111,6 +117,8 @@ def _review(**kw: object) -> list[list[object]]:
         ({"pull": {"body": "Builder: claude/opus"}}, "head.sha"),
         ({"pull": {**PULL, "head": {}}}, "head.sha"),
         ({"pull": {**PULL, "body": 3}}, "body"),
+        ({"pull": {"head": {"sha": SHA}}}, "body"),
+        ({"pull": lambda calls: PULL if len(calls) < 6 else {"head": {"sha": SHA}}}, "body"),
         ({"reviews": [[REVIEW], {}]}, "página"),
         ({"reviews": [[REVIEW, None]]}, "objeto"),
         ({"reviews": _review(user=None)}, "user.login"),
@@ -143,3 +151,12 @@ def test_falha_de_leitura_da_2_e_nomeia_so_o_campo(
     assert campo in err
     assert MARCA not in err
     assert "Error" not in err
+
+
+def test_aprovacao_revogada_na_segunda_pagina_bloqueia_pelo_g3(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    pede = {**REVIEW, "body": PEDE, "submitted_at": "2026-12-15T11:00:00Z"}
+    code, out, err = _run(capsys, reviews=[[REVIEW], [pede]])
+    assert (code, out) == (1, "")
+    assert "G3: sem review cruzado aprovado no commit atual" in err

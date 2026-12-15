@@ -143,8 +143,20 @@
   - do not touch: `LEARNINGS.md`
   - done when: testes com 3 comentários de exemplo (aprovado sem achados, mudanças com blocker, comentário fora do formato) — test: `pytest tests/test_collect_learnings.py -q`
 
+- [ ] **F-T20 `merge_check`: política em TOML estrito e decisão do merge delegado** — covers [FR12, FR7, F-ADR-02] — tier: strong — (depends on F-T6)
+  - Reespecificação da F-T14 (PR #13), da F-T15 (PR #15) e da F-T18 (PR #17), todas `needs-human` no 3º ciclo (2026-12-15). Os achados mostraram que ler a política de um markdown livre (recuo, bloco de código, link, BOM, espaço Unicode) não fecha. Por isso a política lida pela máquina passa a ser um arquivo TOML próprio. O `levels.md` segue como registro humano. A leitura do GitHub e a CLI ficam na F-T19, o check local na F-T16 e a documentação (inclusive o template do `policy.toml`) na F-T17.
+  - files: criar `src/fabrica_tools/merge_check.py`, `tests/test_merge_check.py`; editar `specs/fabrica/tasks.md` (só esta entrada e a contagem por tier)
+  - inputs/outputs (funções puras, sem rede):
+    - Formato do `.fabrica/policy.toml`: `level = <inteiro 0-3>` (FR6), `delegated_owner = <true|false>` e a tabela `[checks]` com exatamente `G1`, `G2`, `G3` e `G4`, cada um uma lista não vazia de nomes de check (texto não vazio, sem espaço nas pontas).
+    - `parse_policy(text) -> Policy`: lê com `tomllib` (que recusa sintaxe inválida e chave duplicada) e recusa chave ausente ou desconhecida e tipo diferente do exato (`level = true` ou `"1"` não valem; `delegated_owner = 1` não vale; `checks = 1` não vale). Número gigante ou aninhamento profundo (erros do `tomllib`/Python) também tornam a política inválida, sem exceção escapar. Senão, `Policy.error` diz o motivo.
+    - `evaluate(policy, sha, labels, checks, review) -> GateResult`: bloqueia com SHA fora de 40 hex; política inválida; `delegated_owner = false`; nível 2 (só ele) sem o label `level-2`; G3 (`review`) reprovado; gate com um marcador `<...>` completo (`Python < 3.13` é nome válido); `check local` (ainda não suportado; F-T16); check ausente ou reprovado em **qualquer** execução de `checks` (nome comparado literalmente). Senão, libera.
+    - Os motivos de `parse_policy` e `evaluate` são textos fixos (no máximo o nome do gate, G1–G4) e nunca repetem valor recebido: SHA, nome de check, valor do TOML ou motivo do G3.
+  - follow: FR12 (dono delegado) ainda não está no `spec.md` da `main`: entra com a F-T17 (spec, design e runbook). Até lá, esta entrada é a definição vigente do que o código cobre. `review_gate.GateResult`
+  - do not touch: os demais arquivos de `src/`
+  - done when: os testes cobrem a liberação (níveis 1 e 3 sem o label, nível 2 com ele, `Python < 3.13`), cada bloqueio, chave repetida (também a revogação acrescentada antes de `[checks]`), chave ausente ou desconhecida, `g1`, cada tipo errado, lista vazia, nome vazio ou com espaço nas pontas, `<nome>` bloqueado mesmo com uma execução aprovada chamada `<nome>`, BOM, texto que não é TOML, `checks` que não é tabela, `level` com 5.000 algarismos, 600 listas aninhadas, uma execução verde junto de uma reprovada do mesmo check e motivos sem um marcador fictício recebido — test: `pytest tests/test_merge_check.py -q && python scripts/check.py`
+
 ## Contagem por tier
 - light: 2 (F-T1, F-T10)
 - standard: 7 (F-T2, F-T4, F-T5, F-T6, F-T7, F-T8, F-T11)
-- strong: 1 (F-T3)
+- strong: 2 (F-T3, F-T20)
 - human: 1 (F-T9)

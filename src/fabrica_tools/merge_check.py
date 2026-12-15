@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from fabrica_tools import review_gate
-from fabrica_tools.review_gate import Comment, GateResult, GhRunner, default_runner
+from fabrica_tools.review_gate import Comment, GateResult, GhRunner
 
 GATES = ("G1", "G2", "G3", "G4")
 KEYS = frozenset({"level", "delegated_owner", "checks"})
@@ -107,11 +107,6 @@ def evaluate(
     return GateResult(True, "merge liberado")
 
 
-def _lower_sha(value: str) -> str:
-    """SHA válido em minúsculas: o G3 compara `commit_id` e head como texto."""
-    return value.lower() if _SHA.fullmatch(value) else value
-
-
 def fetch_policy(repo: str, runner: GhRunner) -> Policy:
     """Política vigente: o `.fabrica/policy.toml` da branch padrão, nunca o do PR."""
     path = f"repos/{repo}/contents/{POLICY_PATH}"
@@ -129,11 +124,7 @@ def _pages(runner: GhRunner, path: str) -> list[object]:
 def fetch_state(
     repo: str, pr: int, runner: GhRunner
 ) -> tuple[str, list[str], list[tuple[str, bool]]]:
-    """Commit atual, labels e **todas** as execuções de check desse commit (nome, aprovado).
-
-    `filter=all` traz também as execuções antigas: uma reexecução verde não esconde uma
-    falha anterior do mesmo check no mesmo commit.
-    """
+    """Head, labels e **todas** as execuções (`filter=all`) de check do commit."""
     view = ["pr", "view", str(pr), "--repo", repo, "--json", "headRefOid,labels"]
     data = json.loads(runner(view))
     if not isinstance(data, dict):
@@ -145,7 +136,8 @@ def fetch_state(
         isinstance(label, dict) and isinstance(label.get("name"), str) for label in raw_labels
     ):
         raise ReadError("PR com 'labels[].name' ausente ou inválido")
-    sha, labels = _lower_sha(raw_sha), [label["name"] for label in raw_labels]
+    sha = raw_sha.lower() if _SHA.fullmatch(raw_sha) else raw_sha  # o G3 compara texto
+    labels = [label["name"] for label in raw_labels]
     if not _SHA.fullmatch(sha):
         return sha, labels, []
     path = f"repos/{repo}/commits/{sha}/check-runs?filter=all&per_page=100"
@@ -187,17 +179,11 @@ def _time(value: str) -> datetime:
         parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
     except ValueError:
         raise ReadError("review com 'submitted_at' fora de ISO 8601") from None
-    if parsed.tzinfo is None:
-        raise ReadError("review com 'submitted_at' sem fuso")
     return parsed
 
 
 def fetch_reviews(repo: str, pr: int, runner: GhRunner) -> list[Comment]:
-    """Reviews enviados do PR, todos validados campo a campo antes de qualquer descarte.
-
-    Só os ainda não enviados (`submitted_at` ausente ou nulo) são ignorados de saída; um
-    review enviado com corpo vazio é validado e só então deixado de fora, como no G3.
-    """
+    """Reviews enviados, validados antes de descartar os de corpo vazio (como o G3)."""
     comments: list[Comment] = []
     for page in _pages(runner, f"repos/{repo}/pulls/{pr}/reviews"):
         if not isinstance(page, list):
@@ -230,11 +216,18 @@ def configure_parser(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--pr", required=True, type=int, help="número do PR")
 
 
-def run(args: argparse.Namespace, runner: GhRunner = default_runner) -> int:
-    """Imprime só o SHA liberado e devolve 0; 1 se bloqueado; 2 se uma leitura falhar.
+GH = ("gh",)
 
-    Em falha de leitura, o stderr diz só a etapa e o campo, nunca o valor recebido.
-    """
+
+def gh_runner(args: list[str]) -> str:
+    """Roda `gh` com a saída em bytes e decodifica em UTF-8 estrito aqui, na thread
+    principal: byte inválido vira `UnicodeDecodeError` (falha de leitura), sem traceback."""
+    result = subprocess.run([*GH, *args], check=True, capture_output=True)  # noqa: S603
+    return result.stdout.decode("utf-8")
+
+
+def run(args: argparse.Namespace, runner: GhRunner = gh_runner) -> int:
+    """Só o SHA e 0; 1 se bloqueado; 2 em falha de leitura (stderr fixo, sem valores)."""
     stage = "política"
     try:
         policy = fetch_policy(args.repo, runner)
@@ -249,16 +242,7 @@ def run(args: argparse.Namespace, runner: GhRunner = default_runner) -> int:
     except ReadError as error:
         print(f"merge-check: falha ao ler {stage}: {error}", file=sys.stderr)
         return 2
-    except (
-        OSError,
-        subprocess.CalledProcessError,
-        LookupError,
-        TypeError,
-        AttributeError,
-        ValueError,
-        RecursionError,
-        ArithmeticError,
-    ):
+    except Exception:  # fail-closed: qualquer erro de leitura dá 2, texto fixo
         print(f"merge-check: falha ao ler {stage}", file=sys.stderr)
         return 2
     review = review_gate.evaluate(pr_body, comments, sha)

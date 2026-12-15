@@ -1,6 +1,7 @@
 import argparse
 import json
 import subprocess
+import sys
 
 import pytest
 
@@ -66,24 +67,30 @@ def _runner(**over: object):  # type: ignore[no-untyped-def]
     return runner
 
 
-def _run(capsys: pytest.CaptureFixture[str], **over: object) -> tuple[int, str, str]:
+def _args() -> argparse.Namespace:
     parser = argparse.ArgumentParser()
     merge_check.configure_parser(parser)
-    code = merge_check.run(parser.parse_args(["--repo", "o/r", "--pr", "1"]), _runner(**over))
+    return parser.parse_args(["--repo", "o/r", "--pr", "1"])
+
+
+def _run(capsys: pytest.CaptureFixture[str], **over: object) -> tuple[int, str, str]:
+    code = merge_check.run(_args(), _runner(**over))
     saida = capsys.readouterr()
     return code, saida.out, saida.err
 
 
 def test_run_imprime_so_o_sha(capsys: pytest.CaptureFixture[str]) -> None:
     runner = _runner()
-    parser = argparse.ArgumentParser()
-    merge_check.configure_parser(parser)
-    assert merge_check.run(parser.parse_args(["--repo", "o/r", "--pr", "1"]), runner) == 0
+    assert merge_check.run(_args(), runner) == 0
     assert capsys.readouterr().out == f"{SHA}\n"
     assert any("filter=all" in call[-1] for call in runner.calls)
     assert POLICY_CALL in runner.calls  # branch padrão: caminho exato, sem `ref`
     pendente = {"user": None, "body": None, "state": "PENDING"}
     assert _run(capsys, reviews=[[REVIEW, pendente]])[:2] == (0, f"{SHA}\n")
+    alto = {"head": {"sha": SHA.upper()}}
+    assert _run(
+        capsys, view={**alto, "labels": [], "headRefOid": SHA.upper()}, pull={**PULL, **alto}
+    )[:2] == (0, f"{SHA}\n")
 
 
 @pytest.mark.parametrize(
@@ -165,26 +172,36 @@ def test_falha_de_leitura_da_2_e_nomeia_so_o_campo(
     assert "Error" not in err
 
 
-@pytest.mark.parametrize("commit", [SHA, SHA.upper()])
-def test_aprovacao_revogada_na_segunda_pagina_bloqueia_pelo_g3(
-    commit: str, capsys: pytest.CaptureFixture[str]
+def _pede(commit: str) -> list[list[object]]:
+    return [
+        [REVIEW],
+        [{**REVIEW, "body": PEDE, "submitted_at": "2026-12-15T11:00:00Z", "commit_id": commit}],
+    ]
+
+
+REVISOR = {**PULL, "body": "Builder: codex/gpt-6"}
+
+
+@pytest.mark.parametrize(
+    "over",
+    [
+        {"reviews": _pede(SHA)},
+        {"reviews": _pede(SHA.upper())},
+        {"pull": lambda calls: PULL if len(calls) < 6 else REVISOR},
+    ],
+)
+def test_revogacao_ou_builder_trocado_bloqueia_pelo_g3(
+    over: dict[str, object], capsys: pytest.CaptureFixture[str]
 ) -> None:
-    pede = {**REVIEW, "body": PEDE, "submitted_at": "2026-12-15T11:00:00Z", "commit_id": commit}
-    code, out, err = _run(capsys, reviews=[[REVIEW], [pede]])
+    code, out, err = _run(capsys, **over)
     assert (code, out) == (1, "")
     assert "G3: sem review cruzado aprovado no commit atual" in err
 
 
-def test_builder_trocado_durante_a_conferencia_bloqueia_pelo_g3(
-    capsys: pytest.CaptureFixture[str],
+def test_utf8_invalido_do_gh_da_2_so_com_a_mensagem_fixa(
+    monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
 ) -> None:
-    revisor = {**PULL, "body": "Builder: codex/gpt-6"}
-    code, out, err = _run(capsys, pull=lambda calls: PULL if len(calls) < 6 else revisor)
-    assert (code, out) == (1, "")
-    assert "G3: sem review cruzado aprovado no commit atual" in err
-
-
-def test_sha_maiusculo_no_head_e_normalizado(capsys: pytest.CaptureFixture[str]) -> None:
-    view = {"headRefOid": SHA.upper(), "labels": []}
-    pull = {**PULL, "head": {"sha": SHA.upper()}}
-    assert _run(capsys, view=view, pull=pull)[:2] == (0, f"{SHA}\n")
+    script = "import sys; sys.stdout.buffer.write(b'MARCA\\xff')"
+    monkeypatch.setattr(merge_check, "GH", (sys.executable, "-c", script))
+    assert merge_check.run(_args()) == 2
+    assert capfd.readouterr() == ("", "merge-check: falha ao ler política\n")

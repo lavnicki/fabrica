@@ -302,7 +302,7 @@ O que muda em cada passo:
    Depois, refaça o passo 2 e retome a **mesma** tarefa no worktree que já existe, com o mesmo `Cycle:`:
    - Níveis 0–1: `orca agent launch --agent <id> --worktree branch:<branch> ...` (nunca `--worktree new-top-level`).
    - Nível 2: lance o agente no mesmo worktree, pegue o handle (`orca terminal list --worktree branch:<branch>`) e faça um novo dispatch da mesma tarefa, `orca orchestration dispatch --environment local --task <task_id> --to <novo handle> --json`; passe a acompanhar o `dispatch_id` novo (o `worker_done` do terminal fechado não vem).
-4. **Merge.** Quem confere é o `fabrica merge-check` (testado em `tests/test_merge_check.py`), rodado no worktree do PR, no commit do head. Ele lê `.fabrica/levels.md` e só imprime o SHA (código 0) se: o `headRefOid` é um SHA de 40 dígitos; `Dono delegado: sim`; no nível 2, o PR tem o label `level-2`; o `review-gate` aprova esse mesmo commit; e **cada** gate G1–G4 de `Checks obrigatórios` está provado, com cada nome de check comparado literalmente e aprovado (`completed`/`success`) nos check runs **desse commit**, ou, com `check local`, com o `scripts/check.py` passando numa árvore limpa nesse commit. Faltando a configuração de um gate, ele bloqueia. O merge delegado substitui o `gh pr merge --auto --squash` do nível 2 enquanto a FQ7 não estiver resolvida.
+4. **Merge.** Quem confere é o `fabrica merge-check` (testado em `tests/test_merge_check.py`), rodado no worktree do PR, no commit do head. A política vem do `.fabrica/levels.md` **da branch padrão** (lida pela API, controlada pelo dono), nunca do arquivo do PR; o worktree só serve ao check local. Ele só imprime o SHA (código 0, e nada mais no stdout) se: o `headRefOid` é um SHA de 40 dígitos; `Dono delegado: sim`; no nível 2, o PR tem o label `level-2`; o `review-gate` aprova esse mesmo commit; e **cada** gate G1–G4 de `Checks obrigatórios` está provado, com cada nome de check comparado literalmente e aprovado (`completed`/`success`) nos check runs **desse commit**, ou, com `check local`, com o `scripts/check.py` passando com o HEAD nesse commit e a árvore limpa antes **e** depois. O check local só roda depois de tudo o mais passar. Faltando a configuração de um gate, ele bloqueia; falha de leitura (política, PR, git) dá código 2. O merge delegado substitui o `gh pr merge --auto --squash` do nível 2 enquanto a FQ7 não estiver resolvida.
    ```bash
    R=<dono>/<produto>; PR=<n>
    SHA=$("$FABRICA" merge-check --repo "$R" --pr "$PR") \
@@ -313,10 +313,11 @@ O que muda em cada passo:
 5. **Ciclos.** Com delegação, o label acompanha o `Cycle:` do PR: passe a issue de `cycle:0` para `cycle:1` **antes** da 1ª construção e suba um a cada `CHANGES_REQUESTED`, antes de relançar o construtor. Depois do 2º `CHANGES_REQUESTED`, se o construtor errou o que a spec já diz, o coordenador pode subir o tier para o 3º ciclo (registre a decisão; a contagem segue em `cycle:3`). **No 3º `CHANGES_REQUESTED`** (a issue já em `cycle:3`), não relance ninguém: são no máximo três construções e três revisões (FR8). Registre e bloqueie, nesta ordem, parando se o registro falhar:
    ```bash
    gh pr comment "$PR" --repo "$R" --body "Decisão delegada: reespecificar — <motivo>" \
-   && gh issue edit "$N" --repo "$R" --add-label needs-human --remove-label cycle:3
-   # nível 2, depois dos dois:
-   orca orchestration task-update --environment local --id <task_id> --status blocked --result needs-human
-   ``` A única decisão delegada é reespecificar: um PR de spec com uma tarefa nova (`<ID>` novo, issue nova, contagem própria), revisado como qualquer PR; quando ele entra, feche o PR antigo com `Decisão delegada: reespecificado em <nova tarefa>`. Nunca há merge sem `REVIEW: APPROVED`.
+   && gh issue edit "$N" --repo "$R" --add-label needs-human --remove-label cycle:3 \
+   && if [ "<nível>" = 2 ]; then orca orchestration task-update --environment local --id <task_id> --status blocked --result needs-human; fi
+   ```
+
+   A única decisão delegada é reespecificar: um PR de spec com uma tarefa nova (`<ID>` novo, issue nova, contagem própria), revisado como qualquer PR; quando ele entra, feche o PR antigo com `Decisão delegada: reespecificado em <nova tarefa>`. Nunca há merge sem `REVIEW: APPROVED`.
 6. **Depois do merge.** O coordenador atualiza `.fabrica/levels.md` (concordância quando seguiu o revisor) e propõe as linhas do LEARNINGS; mudanças na fábrica seguem o fluxo normal da fábrica (tarefa, issue, revisor).
 7. **Continua com o dono:** segredos e dados reais (FNF1, FNF2, FF2-7), subir de nível, gastos novos e mudar a delegação. A cada 5 PRs mergeados por delegação, o coordenador lista os números no chat para a auditoria do dono (FRK1); se o dono discordar, `Dono delegado: não` e `Concordâncias seguidas: 0`.
 

@@ -145,18 +145,19 @@
 
 - [ ] **F-T13 Dono delegado (reespecificação da F-T12)** — covers [FR12, FR6, FR8, FF2-9] — tier: strong — (depends on F-T8)
   - Substitui a F-T12 (PR #9, `needs-human` no 3º ciclo, 2026-12-15): os achados dos três ciclos viraram requisitos abaixo.
-  - files: editar `specs/fabrica/spec.md`, `specs/fabrica/design.md`, `specs/fabrica/tasks.md`, `runbook-orca.md`, `templates/levels.md`
+  - files: criar `src/fabrica_tools/merge_check.py`, `tests/test_merge_check.py`; editar `src/fabrica_tools/cli.py`, `tests/test_smoke.py` (registrar `merge-check`), `specs/fabrica/spec.md`, `specs/fabrica/design.md`, `specs/fabrica/tasks.md`, `runbook-orca.md`, `templates/levels.md`
   - inputs/outputs:
     - `spec.md`: FR12 (o que o coordenador decide, a política do 4º ciclo, o medidor sem leitura, o que continua só do dono) e FF2-9.
     - `design.md`: nota em "Fluxo por nível", campo `Dono delegado` em "Registro de nível" e risco FRK7.
     - `runbook-orca.md`: seção "Dono delegado" com os comandos (merge, `needs-human` com decisão, retomada após limite) e onde cada passo dos níveis 0–2 muda.
-    - `templates/levels.md`: linhas `Dono delegado: não` e `Checks obrigatórios:` (nomes dos checks do CI que provam G1–G4 no produto; G1 sem CI = `check local`).
-    - O merge delegado é um único bloco encadeado com `&&` (SHA válido → `$FABRICA review-gate` → checks obrigatórios aprovados no head → registro → `gh pr merge --match-head-commit`), que para na primeira falha.
+    - `templates/levels.md`: linhas `Dono delegado: não` e `Checks obrigatórios: G1=...; G2=...; G3=review; G4=size` (nomes exatos dos checks do CI por gate, ou `check local`).
+    - `merge_check.py` (`fabrica merge-check --repo --pr [--levels] [--worktree]`): funções puras `parse_levels` e `evaluate` e a CLI, que imprime o SHA liberado (0), bloqueia (1) ou falha a leitura (2). Bloqueia com SHA fora de 40 hex, sem delegação, nível 2 sem `level-2`, `review-gate` reprovado no commit, gate sem configuração ou com `<...>`, check ausente, pendente ou reprovado nos check runs do commit (nome comparado literalmente), e `check local` que não passou numa árvore limpa no mesmo commit.
+    - O merge delegado no runbook é `SHA=$(fabrica merge-check ...) && comentário && gh pr merge --match-head-commit "$SHA"`.
     - O medidor vale também antes de a sessão principal iniciar uma construção; o Claude, sem leitura, exige a confirmação do dono, válida até a renovação da janela que ele informar.
     - A retomada após limite no nível 2 faz um novo dispatch da mesma tarefa para o terminal substituto.
   - follow: spec, FR12; design, "Fluxo por nível"
   - do not touch: `src/`, `actions/`, `LEARNINGS.md`
-  - done when: o runbook descreve o fluxo com delegação sem contradizer FR6–FR8; o bloco de merge, executado no Git Bash com o review reprovado, um check obrigatório ausente ou pendente, ou o comentário falhando, não chega ao `gh pr merge`; o template tem os dois campos; `python scripts/check.py` passa — test: `python scripts/check.py`
+  - done when: `tests/test_merge_check.py` cobre cada bloqueio acima (inclusive `null` como SHA, `testX1` no lugar de `test.1`, nome com espaço, check duplicado com um reprovado, check local em outro commit ou com árvore suja) e a liberação; o runbook descreve o fluxo com delegação sem contradizer FR6–FR8; `python scripts/check.py` passa — test: `pytest tests/test_merge_check.py -q && python scripts/check.py`
 
 ## Contagem por tier
 - light: 2 (F-T1, F-T10)

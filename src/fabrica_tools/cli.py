@@ -6,7 +6,7 @@ import argparse
 from collections.abc import Callable
 from pathlib import Path
 
-from fabrica_tools import collect_learnings, pr_size, review_gate, task_to_issue
+from fabrica_tools import collect_learnings, merge_check, pr_size, review_gate, task_to_issue
 from fabrica_tools.scan_sensitive import run_cli as run_scan_sensitive
 
 SUBCOMMANDS: tuple[str, ...] = (
@@ -15,6 +15,7 @@ SUBCOMMANDS: tuple[str, ...] = (
     "scan-sensitive",
     "task-to-issue",
     "collect-learnings",
+    "merge-check",
 )
 
 
@@ -56,6 +57,11 @@ _COMMANDS: dict[
         "propõe linhas do LEARNINGS.md a partir dos reviews dos PRs",
         collect_learnings.configure_parser,
         collect_learnings.run,
+    ),
+    "merge-check": (
+        "confere G1-G4 e o review no commit atual antes do merge delegado (FR12)",
+        merge_check.configure_parser,
+        merge_check.run,
     ),
 }
 

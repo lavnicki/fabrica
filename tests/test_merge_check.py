@@ -1,20 +1,26 @@
 import pytest
 
-from fabrica_tools.merge_check import evaluate, parse_levels
+from fabrica_tools.merge_check import evaluate, parse_policy
 from fabrica_tools.review_gate import GateResult
 
 SHA = "a" * 40
 OK = GateResult(True, "ok")
-LEVELS = (
-    "Nível atual: 1\n\nDono delegado: sim\n\n"
-    "Checks obrigatórios: G1=unit tests; G2=test.1; G3=review; G4=size\n"
-)
+POLICY = """level = 1
+delegated_owner = true
+
+[checks]
+G1 = ["unit tests"]
+G2 = ["test.1"]
+G3 = ["review"]
+G4 = ["size"]
+"""
 CHECKS = [("unit tests", True), ("test.1", True), ("review", True), ("size", True)]
+MARCA = "MARCADOR-FICTICIO-9"
 
 
-def decide(**kw: object) -> GateResult:
+def decide(text: str = POLICY, **kw: object) -> GateResult:
     args: dict[str, object] = {
-        "levels": parse_levels(LEVELS),
+        "policy": parse_policy(text),
         "sha": SHA,
         "labels": [],
         "checks": CHECKS,
@@ -24,105 +30,50 @@ def decide(**kw: object) -> GateResult:
     return evaluate(**args)  # type: ignore[arg-type]
 
 
-def test_libera_e_nivel_2_com_label() -> None:
+def test_libera() -> None:
     assert decide().ok
-    com_menor = parse_levels(LEVELS.replace("G1=unit tests", "G1=Python < 3.13"))
-    assert decide(levels=com_menor, checks=[*CHECKS, ("Python < 3.13", True)]).ok
-    assert parse_levels("\ufeff" + LEVELS.replace("\n", "\r\n")).required["G4"] == ("size",)
-    nivel2 = parse_levels(LEVELS.replace("Nível atual: 1", "Nível atual: 2"))
-    assert decide(levels=nivel2, labels=["level-2"]).ok
-    assert parse_levels(LEVELS).required["G1"] == ("unit tests",)
-    nivel3 = parse_levels(LEVELS.replace("Nível atual: 1", "Nível atual: 3"))
-    assert decide(levels=nivel3).ok
+    assert decide(POLICY.replace("level = 1", "level = 2"), labels=["level-2"]).ok
+    assert decide(POLICY.replace("level = 1", "level = 3")).ok
+    menor = POLICY.replace('G1 = ["unit tests"]', 'G1 = ["Python < 3.13"]')
+    assert decide(menor, checks=[*CHECKS, ("Python < 3.13", True)]).ok
+    assert parse_policy(POLICY).required["G1"] == ("unit tests",)
 
 
 @pytest.mark.parametrize(
-    ("levels", "motivo"),
+    ("text", "motivo"),
     [
-        (LEVELS.replace("sim", "não"), "Dono delegado: sim"),
-        (
-            LEVELS.replace("Dono delegado: sim", "Dono delegado: sim\nDono delegado: não"),
-            "repetido",
-        ),
-        (LEVELS.replace("Dono delegado: sim", ""), "Dono delegado"),
-        (LEVELS.replace("Dono delegado: sim", "Dono delegado: talvez"), "Dono delegado"),
-        (LEVELS.replace("Nível atual: 1\n", ""), "Nível atual"),
-        (LEVELS.replace("Nível atual: 1", "Nível atual: 1\nNível atual: 2"), "Nível atual"),
-        (LEVELS.replace("Nível atual: 1", "Nível atual: 2"), "level-2"),
-        (LEVELS.replace("G4=size", "G4=<nome>"), "G4"),
-        (LEVELS.replace("; G4=size", ""), "G4"),
-        (LEVELS.replace("G1=unit tests", "G1=check local"), "F-T16"),
-        (LEVELS.replace("Nível atual: 1", "Nível atual: 99"), "Nível atual"),
-        (LEVELS.replace("G1=unit tests;", "G1=check local; G1=unit tests;"), "malformado"),
-        (LEVELS.replace("G1=unit tests;", "G1=unit tests; lixo;"), "malformado"),
-        (LEVELS.replace("G1=unit tests;", "G1=unit tests; G9=x;"), "malformado"),
-        (LEVELS.replace("G1=unit tests;", "G1=;"), "malformado"),
-        (LEVELS.replace("G1=unit tests;", "G1=,unit tests;"), "malformado"),
-        (LEVELS.replace("G1=unit tests;", "G1=unit tests,;"), "malformado"),
-        (LEVELS.replace("G1=unit tests;", "G1=unit tests,,test.1;"), "malformado"),
-        (LEVELS.replace("G1=unit tests", "g1=unit tests"), "malformado"),
-        (
-            LEVELS.replace("Dono delegado: sim\n", "Dono delegado: sim\n  Dono delegado: não\n"),
-            "Dono",
-        ),
-        (
-            LEVELS.replace("Dono delegado: sim\n", "Dono delegado: sim\n\tDono delegado: sim\n"),
-            "Dono",
-        ),
-        (
-            LEVELS.replace("Dono delegado: sim\n", "Dono delegado: sim\ndono delegado: não\n"),
-            "Dono",
-        ),
-        (
-            LEVELS.replace("Dono delegado: sim\n", "Dono delegado: sim\nDono delegado : não\n"),
-            "Dono",
-        ),
-        (LEVELS.replace("Nível atual: 1\n", "Nível atual: 1\n  nível atual: 3\n"), "Nível"),
-        (
-            LEVELS.replace(
-                "Dono delegado: sim\n", "Dono delegado: sim\n\u00a0Dono delegado: não\n"
-            ),
-            "Dono",
-        ),
-        ("\ufeffDono delegado: não\n" + LEVELS, "Dono"),
-        ("Dono delegado: não\r" + LEVELS, "Dono"),
-        (LEVELS + "Nivel atual: 3\n", "Nível"),
-        (
-            LEVELS
-            + "".join(chr(ord(c) + 0xFEE0) if c != " " else c for c in "Dono delegado")
-            + ": não\n",
-            "Dono",
-        ),
-        (LEVELS + "Dono-delegado: não\n", "Dono"),
-        (LEVELS.replace("Dono delegado: sim", "DONO DELEGADO: sim"), "Dono"),
-        (
-            LEVELS.replace(
-                "Dono delegado: sim\n", "Dono delegado: sim\n\u200bDono delegado: não\n"
-            ),
-            "Dono",
-        ),
-        (
-            LEVELS.replace(
-                "Dono delegado: sim\n", "Dono delegado: sim\n- **Dono delegado:** não\n"
-            ),
-            "Dono",
-        ),
-        (LEVELS.replace("Dono delegado: sim", "**Dono delegado:** sim"), "Dono"),
-        (
-            LEVELS.replace("Dono delegado: sim", "Dono delegado\u00a0: não\nDono delegado: sim"),
-            "Dono",
-        ),
-        (
-            LEVELS.replace(
-                "Checks obrigatórios: G1=unit tests; G2=test.1; G3=review; G4=size\n", ""
-            ),
-            "ausente",
-        ),
-        (LEVELS + "  checks OBRIGATÓRIOS: G1=a; G2=b; G3=c; G4=d\n", "repetido"),
+        (POLICY.replace("true", "false"), "delegated_owner = true"),
+        (POLICY.replace("[checks]", "delegated_owner = false\n[checks]"), "TOML"),
+        (POLICY + "delegated_owner = false\n", "exatamente G1"),
+        (POLICY.replace("level = 1\n", "level = 1\nlevel = 1\n"), "TOML"),
+        (POLICY.replace("delegated_owner = true", 'delegated_owner = "sim"'), "delegated_owner"),
+        (POLICY.replace("delegated_owner = true", "delegated_owner = 1"), "delegated_owner"),
+        (POLICY.replace("delegated_owner = true\n", ""), "exatamente"),
+        (POLICY.replace("level = 1\n", ""), "exatamente"),
+        (POLICY.replace("level = 1\n", "level = 1\nextra = 1\n"), "exatamente"),
+        (POLICY.replace("level = 1", "level = 99"), "level"),
+        (POLICY.replace("level = 1", "level = true"), "level"),
+        (POLICY.replace("level = 1", 'level = "1"'), "level"),
+        (POLICY.replace("level = 1", "level = 2"), "level-2"),
+        (POLICY.replace('G4 = ["size"]\n', ""), "exatamente G1"),
+        (POLICY.replace('G4 = ["size"]', 'G4 = ["size"]\ng1 = ["x"]'), "exatamente G1"),
+        (POLICY.replace('G4 = ["size"]', 'G4 = ["size"]\nG4 = ["y"]'), "TOML"),
+        (POLICY.replace('G4 = ["size"]', 'G4 = ["<nome>"]'), "G4"),
+        (POLICY.replace('G4 = ["size"]', "G4 = []"), "G4"),
+        (POLICY.replace('G4 = ["size"]', 'G4 = "size"'), "G4"),
+        (POLICY.replace('G4 = ["size"]', 'G4 = ["size", ""]'), "G4"),
+        (POLICY.replace('G4 = ["size"]', 'G4 = [" size"]'), "G4"),
+        (POLICY.replace('G4 = ["size"]', 'G4 = ["size", 1]'), "G4"),
+        (POLICY.replace('G1 = ["unit tests"]', 'G1 = ["check local"]'), "F-T16"),
+        (POLICY.replace("[checks]", "checks = 1\n[outra]"), "exatamente"),
+        ("Dono delegado: sim\n", "TOML"),
+        ("﻿" + POLICY, "TOML"),
+        ("", "exatamente"),
     ],
 )
-def test_politica_bloqueia(levels: str, motivo: str) -> None:
-    result = decide(levels=parse_levels(levels))
+def test_politica_bloqueia(text: str, motivo: str) -> None:
+    # Com execuções aprovadas chamadas `<nome>` e ` size`: o bloqueio vem da política.
+    result = decide(text, checks=[*CHECKS, ("<nome>", True), (" size", True)])
     assert not result.ok
     assert motivo in result.reason
 
@@ -143,21 +94,15 @@ def test_estado_bloqueia(kw: dict[str, object], motivo: str) -> None:
     assert motivo in result.reason
 
 
-def test_nivel_inexistente_bloqueia_mesmo_com_label() -> None:
-    levels = parse_levels(LEVELS.replace("Nível atual: 1", "Nível atual: 99"))
-    assert not decide(levels=levels, labels=["level-2"]).ok
-
-
 def test_motivos_nao_repetem_valores_recebidos() -> None:
-    marca = "MARCADOR-FICTICIO-9"
     casos = [
-        decide(sha=marca),
-        decide(levels=parse_levels(LEVELS.replace("G1=unit tests;", f"G1=unit tests; {marca};"))),
-        decide(review=GateResult(False, marca)),
-        decide(
-            levels=parse_levels(LEVELS.replace("G1=unit tests", f"G1={marca}")),
-        ),
+        decide(sha=MARCA),
+        decide(review=GateResult(False, MARCA)),
+        decide(POLICY.replace('G1 = ["unit tests"]', f'G1 = ["{MARCA}"]')),
+        decide(POLICY.replace("level = 1", f'level = "{MARCA}"')),
+        decide(POLICY + f"{MARCA} = 1\n"),
+        decide(f"{MARCA}\n"),
     ]
     for result in casos:
         assert not result.ok
-        assert marca not in result.reason
+        assert MARCA not in result.reason

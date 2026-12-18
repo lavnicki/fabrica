@@ -10,7 +10,7 @@ inputs:
     default: "400"
   exclude:
     description: >-
-      Globs extras a ignorar, um por linha, só para código de terceiros sem alteração
+      Globs extras a ignorar, um por linha (só a linha vazia é ignorada; espaço nas pontas é erro), só para código de terceiros sem alteração
       (ex.: src/app/static/vendor/**). Cada um precisa começar por um diretório literal.
     required: false
     default: ""
@@ -29,6 +29,6 @@ runs:
         args=()
         while IFS= read -r line || [ -n "$line" ]; do
           line="${line%$'\r'}"
-          if [ -n "${line//[[:space:]]/}" ]; then args+=(--exclude "$line"); fi
+          if [ -n "$line" ]; then args+=("--exclude=$line"); fi
         done <<< "$FABRICA_PR_SIZE_EXCLUDE"
         fabrica pr-size --base "${{ inputs.base }}" --max "${{ inputs.max }}" "${args[@]}"

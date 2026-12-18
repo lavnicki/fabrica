@@ -1,3 +1,4 @@
+import re
 import subprocess
 import time
 from pathlib import Path
@@ -5,7 +6,14 @@ from pathlib import Path
 import pytest
 
 from fabrica_tools.cli import main
-from fabrica_tools.scan_sensitive import Finding, load_allowlist, luhn_valid, run_cli, scan
+from fabrica_tools.scan_sensitive import (
+    Finding,
+    _email_domains,
+    load_allowlist,
+    luhn_valid,
+    run_cli,
+    scan,
+)
 
 # Dados FICTÍCIOS: listados em config/sensitive_allowlist.txt para o scanner ignorá-los.
 CPF = "123.456.789-09"
@@ -95,16 +103,37 @@ def test_lookalike_domains_flagged(email: str) -> None:
         ("xx-a.b@exemplo.com", True),
         ("(a@b.co)", True),
         ("a@example.com e b@example.org", False),
+        ("a@example.org+b@host.invalid", True),  # o 2º começa onde o 1º (permitido) acaba
+        ("a@b@empresa.com", True),  # `a@b` não casa; o `finditer` retoma e acha `b@empresa.com`
+        ("x@nada a@@empresa.com", False),
+        ("x@nada b@empresa.com", True),
     ],
 )
 def test_email_starts_at_run_boundary(line: str, flagged: bool) -> None:
     assert [f.kind for f in scan({"f": line}, set())] == (["email"] if flagged else [])
 
 
-@pytest.mark.parametrize("filler", ["A" * 300_000, "a." * 150_000, "9-" * 150_000])
-def test_long_line_without_at_is_linear(filler: str) -> None:
+@pytest.mark.parametrize(
+    "line",
+    [
+        "a@example.org+b@host.invalid",
+        "a@b@empresa.com x.y@z.co",
+        "@@a@@b.cc@d.ee",
+        "u@d.c u@d.cc.c-v@e.ff",
+        "a@b.cc.dd@e.ff",
+        "--@--.aa+@b.cc",
+    ],
+)
+def test_email_domains_match_direct_regex(line: str) -> None:
+    direct = re.compile(r"[A-Za-z0-9._%+-]+@([A-Za-z0-9.-]+\.[A-Za-z]{2,})")
+    assert list(_email_domains(line)) == [m.group(1) for m in direct.finditer(line)]
+
+
+@pytest.mark.parametrize(("unit", "times"), [("A", 300_000), ("a.", 150_000), ("9-", 150_000)])
+def test_long_line_without_at_is_linear(unit: str, times: int) -> None:
+    line = f"//# sourceMappingURL=data:;base64,{unit * times}"
     started = time.perf_counter()
-    assert scan({"bundle.js": f"//# sourceMappingURL=data:;base64,{filler}"}, set()) == []
+    assert scan({"bundle.js": line}, set()) == []
     assert time.perf_counter() - started < 3
 
 

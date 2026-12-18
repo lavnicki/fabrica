@@ -196,10 +196,10 @@
 - [ ] **F-T23 `scan-sensitive` linear em linhas longas** — covers [FR7 (G2)] — tier: standard — (depends on F-T4)
   - Motivo: a regex de e-mail recomeça em cada posição de uma sequência sem `@` e relê a sequência inteira, o que dá tempo quadrático. O sourcemap base64 do bundle do Pluggy Connect (uma linha de 595.824 caracteres, A-T20b do `app-financas`) passou de 4 minutos sem terminar.
   - files: editar `src/fabrica_tools/scan_sensitive.py` (só a regex de e-mail), `tests/test_scan_sensitive.py` e `specs/fabrica/tasks.md` (só esta entrada e a contagem por tier)
-  - inputs/outputs: a busca de e-mail só começa no início de uma sequência de caracteres permitidos antes do `@` (lookbehind negativo), e acha os mesmos e-mails de antes.
+  - inputs/outputs: `_email_domains(line)` visita cada `@` uma vez. A parte local é a sequência de caracteres permitidos logo antes dele, cortada no fim do achado anterior, como o `finditer` retomaria (ex.: `a@example.org+b@host.invalid` acha os dois). O domínio casa a partir do `@`. O resultado é o mesmo da regex antiga, em tempo linear.
   - follow: FR7 (G2)
   - do not touch: as regras de CPF, CNPJ e cartão; a allowlist
-  - done when: uma linha de 300 mil caracteres sem `@` (letras, `a.` e `9-` repetidos) e uma com um e-mail real no fim são varridas em menos de 3 s cada, com o mesmo resultado; os e-mails no início, depois de `-`, entre parênteses e os de `example.com`/`example.org` seguem como antes — test: `pytest tests/test_scan_sensitive.py -q && python scripts/check.py`
+  - done when: uma linha de 300 mil caracteres sem `@` (letras, `a.` e `9-` repetidos) e uma com um e-mail real no fim são varridas em menos de 3 s cada, com o mesmo resultado; os e-mails no início, depois de `-`, entre parênteses, logo depois de um permitido e os de `example.com`/`example.org` seguem como antes; em linhas curtas, os domínios achados são iguais aos da regex antiga — test: `pytest tests/test_scan_sensitive.py -q && python scripts/check.py`
 
 ## Contagem por tier
 - light: 2 (F-T1, F-T10)

@@ -195,7 +195,7 @@
 
 - [ ] **F-T23 `scan-sensitive` linear em linhas longas** — covers [FR7 (G2)] — tier: standard — (depends on F-T4)
   - Motivo: a regex de e-mail recomeça em cada posição de uma sequência sem `@` e relê a sequência inteira, o que dá tempo quadrático. O sourcemap base64 do bundle do Pluggy Connect (uma linha de 595.824 caracteres, A-T20b do `app-financas`) passou de 4 minutos sem terminar.
-  - files: editar `src/fabrica_tools/scan_sensitive.py` (só a regex de e-mail), `tests/test_scan_sensitive.py` e `specs/fabrica/tasks.md` (só esta entrada e a contagem por tier)
+  - files: editar `src/fabrica_tools/scan_sensitive.py` (só a regex de e-mail), `tests/test_scan_sensitive.py`, `config/sensitive_allowlist.txt` (só os domínios fictícios dos testes novos) e `specs/fabrica/tasks.md` (só esta entrada e a contagem por tier)
   - inputs/outputs: `_email_domains(line)` visita cada `@` uma vez. A parte local é a sequência de caracteres permitidos logo antes dele, cortada no fim do achado anterior, como o `finditer` retomaria (ex.: `a@example.org+b@host.invalid` acha os dois). O domínio casa a partir do `@`. O resultado é o mesmo da regex antiga, em tempo linear.
   - follow: FR7 (G2)
   - do not touch: as regras de CPF, CNPJ e cartão; a allowlist

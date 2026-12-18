@@ -8,3 +8,10 @@
 joao.silva@empresa.com.br
 4111111111111111
 a@example.net
+# F-T23: domínios fictícios dos testes de e-mail (casos de borda da varredura).
+@empresa.com
+@exemplo.com
+@b.co
+@b.cc
+@e.ff
+@host.invalid

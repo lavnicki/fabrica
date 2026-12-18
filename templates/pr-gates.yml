@@ -25,3 +25,7 @@ jobs:
       - uses: <OWNER>/fabrica/actions/pr-size@<TAG>
         with:
           base: origin/${{ github.event.pull_request.base.ref }}
+          # Opcional (F-T22): código de terceiros sem alteração, um glob por linha, cada um
+          # começando por um diretório literal. Mudar esta lista é decisão registrada no PR.
+          # exclude: |
+          #   src/<pacote>/static/vendor/**

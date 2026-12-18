@@ -142,7 +142,7 @@ As **flags exatas** da CLI do Orca entram no `runbook-orca.md` (tarefa F-T7), ve
 | **G1** testes/lint/tipos | `ruff check`, `ruff format --check`, `mypy --strict`, `pytest` (cobertura ≥ 95% em `rules/`, ≥ 80% total), testes de isolamento RLS com Postgres no container | `ci.yml` |
 | **G2** contrato do conector | `tests/contract/` com fixtures fictícias; `ci.yml` falha se existir fixture fora de `tests/fixtures/` ou se o scanner achar CPF/CNPJ/número de cartão/e-mail real (regex + allowlist de dados fictícios) | `ci.yml` |
 | **G3** review cruzado | `review_gate.py`: exige um comentário com `REVIEW: APPROVED` posterior ao último commit, `Reviewer` ≠ `Builder` (executor **ou** modelo diferente) e nenhum `blocker` aberto | `pr-gates.yml` |
-| **G4** tamanho | `pr_size.py`: soma `git diff --numstat` contra a base, excluindo `*.lock`, `uv.lock`, `**/migrations/*_snapshot*`, `tests/fixtures/**`, `*.svg`. Acima de 400 → falha com a mensagem "quebre a tarefa" | `pr-gates.yml` |
+| **G4** tamanho | `pr_size.py`: soma `git diff --numstat` contra a base, excluindo `*.lock`, `uv.lock`, `**/migrations/*_snapshot*`, `tests/fixtures/**`, `*.svg` e os globs extras do produto (input `exclude` da action, só código de terceiros sem alteração; cada glob começa por um diretório literal, senão sai 2). Acima de 400 → falha com a mensagem "quebre a tarefa" | `pr-gates.yml` |
 | **G5** deploy + rollback | `deploy.yml`: migração (compatível com a versão anterior, *expand/contract*) → nova revisão Cloud Run `--no-traffic` → smoke test `/healthz` e `/readyz` (com ID token, como no job-agent) → 100% do tráfego; se falhar, a revisão nova não recebe tráfego e o job do sync é revertido ao digest anterior | `deploy.yml` |
 | **G6** teto de uso | Label `cycle:n` na issue (o construtor/coordenador incrementa); `cycle:4` → label `needs-human` e parada. Pausa em ~80% da janela: no nível 0–1 o dono olha o medidor do Orca; no nível 2 o coordenador consulta antes de cada dispatch (forma de leitura: FQ2) | issue labels + runbook |
 
@@ -192,7 +192,7 @@ Tudo dentro das assinaturas (Claude, ChatGPT) e do free tier do GitHub Actions (
 
 ### F-ADR-04: Limite de PR medido por script próprio com exclusões explícitas
 - **Decisão:** `pr_size.py` com uma lista de exclusões versionada. Teto de 400 linhas.
-- **Consequências:** uma migração grande ou uma fixture grande precisam de tarefa própria, com exclusão justificada.
+- **Consequências:** uma migração grande ou uma fixture grande precisam de tarefa própria, com exclusão justificada. Código de terceiros vendorizado (ex.: o script oficial de um widget) entra por um glob extra do produto, restrito a um diretório literal; o produto prova que o arquivo não foi alterado (por exemplo, com o SHA-256 conferido num teste).
 
 ### F-ADR-05: Deploy canário com rollback por revisão do Cloud Run
 - **Decisão:** revisão nova sem tráfego, smoke test e depois a troca de tráfego. Migrações só no padrão *expand/contract*.

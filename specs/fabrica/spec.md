@@ -85,7 +85,7 @@ Como dono, quero poder delegar as minhas decisões do dia a dia à sessão princ
 - **G1**: testes unitários e de integração, lint e type check no CI. Merge bloqueado se falhar.
 - **G2**: testes de contrato do conector de dados com **dados fictícios** e nunca com dados reais.
 - **G3**: review cruzado aprovado por executor/modelo diferente do construtor (FR4).
-- **G4**: PR com **≤ 400 linhas alteradas**, sem contar lockfiles e código gerado. Acima disso o PR é rejeitado e a tarefa é quebrada.
+- **G4**: PR com **≤ 400 linhas alteradas**, sem contar lockfiles, código gerado e código de terceiros sem alteração em diretórios que o produto declara no `pr-gates.yml` (cada glob começa por um diretório literal). Acima disso o PR é rejeitado e a tarefa é quebrada.
 - **G5**: deploy com health check e rollback automático se falhar.
 - **G6**: teto de uso (FR8).
 

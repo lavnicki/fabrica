@@ -182,8 +182,19 @@
   - do not touch: `src/`, `tests/`
   - done when: `templates/policy.toml` passa em `parse_policy` (válido, `delegated_owner = false`); spec, design, runbook e templates dizem a mesma coisa sobre política, merge e ciclos — test: `python -c "import pathlib; from fabrica_tools.merge_check import parse_policy as p; r = p(pathlib.Path('templates/policy.toml').read_text(encoding='utf-8')); assert r.error is None and not r.delegated"` e `python scripts/check.py`
 
+- [ ] **F-T22 G4: exclusões de código de terceiros declaradas pelo produto** — covers [FR7, F-ADR-04] — tier: standard — (depends on F-T2)
+  - Motivo: o `app-financas` precisa servir o script oficial do Pluggy Connect sem CDN (5.328 linhas, A-T20b); sem exclusão, nenhum PR com o arquivo passa no G4.
+  - files: editar `src/fabrica_tools/pr_size.py`, `tests/test_pr_size.py`, `actions/pr-size/action.yml`, `templates/pr-gates.yml` (comentário com o exemplo), `specs/fabrica/spec.md` (linha do G4), `specs/fabrica/design.md` (tabela dos gates e F-ADR-04) e `specs/fabrica/tasks.md` (só esta entrada e a contagem por tier)
+  - inputs/outputs:
+    - `extra_exclude_error(pattern) -> str | None`: recusa glob extra vazio, com espaço nas pontas, sem `/`, ou cujo 1º segmento seja vazio, `.`, `..` ou tenha `*`, `?` ou `[`.
+    - `run`: com algum glob extra inválido, imprime no stderr a exclusão e o motivo e devolve 2, sem ler o diff; com globs válidos, imprime a lista no stdout (fica no log do check) e os soma aos padrões.
+    - Action `pr-size`: input `exclude` (um glob por linha, linhas vazias e `\r` ignorados), passado por variável de ambiente, nunca interpolado no script.
+  - follow: FR7 (G4), F-ADR-04
+  - do not touch: as exclusões padrão
+  - done when: os testes cobrem a soma com os padrões, um diretório `vendor` de 5.000 linhas fora da conta, cada forma recusada (`**`, `**/*.js`, `*.py`, `*/vendor/**`, sem `/`, `/x/**`, `./x/**`, `../x/**`, `?` e `[` no 1º segmento, espaço nas pontas, vazio) sem ler o diff, e um inválido entre válidos — test: `pytest tests/test_pr_size.py -q && python scripts/check.py`
+
 ## Contagem por tier
 - light: 2 (F-T1, F-T10)
-- standard: 7 (F-T2, F-T4, F-T5, F-T6, F-T7, F-T8, F-T11)
+- standard: 8 (F-T2, F-T4, F-T5, F-T6, F-T7, F-T8, F-T11, F-T22)
 - strong: 4 (F-T3, F-T20, F-T21, F-T17)
 - human: 1 (F-T9)

@@ -66,12 +66,85 @@ def test_matches_sem_prefixo_globstar() -> None:
     assert not matches("logo.svg", "src/*.svg")
 
 
-def test_exclude_adiciona_aos_padroes() -> None:
+def test_exclude_adiciona_aos_padroes(capsys: pytest.CaptureFixture[str]) -> None:
     numstat = "10\t0\tdocs/a.md\n10\t0\tuv.lock\n10\t0\tsrc/a.py\n"
-    args = _args("--base", "main", "--exclude", "docs/*", "--exclude", "*.txt")
-    assert args.exclude == ["docs/*", "*.txt"]
+    args = _args(
+        "--base", "main", "--max", "10", "--exclude", "docs/*", "--exclude", "src/vendor/**"
+    )
+    assert args.exclude == ["docs/*", "src/vendor/**"]
     assert run(args, numstat_fn=_fake(numstat)) == 0
+    out = capsys.readouterr().out
+    assert "pr_size: exclusões do produto: docs/*, src/vendor/**" in out
+    assert "pr_size: 10 linhas (máx 10)" in out
     assert count_lines(numstat, [*DEFAULT_EXCLUDES, "docs/*"]) == 10
+
+
+def test_exclude_vendor_tira_so_o_diretorio() -> None:
+    numstat = "5000\t0\tsrc/app/static/vendor/w.js\n30\t0\tsrc/app/static/c.js\n"
+    args = _args("--base", "main", "--max", "40", "--exclude", "src/app/static/vendor/**")
+    assert run(args, numstat_fn=_fake(numstat)) == 0
+
+
+@pytest.mark.parametrize(
+    "pattern",
+    [
+        "",
+        " src/x/**",
+        "src/x/** ",
+        "**",
+        "**/*.js",
+        "*.py",
+        "*/vendor/**",
+        "src",
+        "/x/**",
+        "./x/**",
+        "../x/**",
+        "s?c/x/**",
+        "[s]rc/x/**",
+    ],
+)
+def test_exclude_amplo_recusado(pattern: str, capsys: pytest.CaptureFixture[str]) -> None:
+    calls: list[str] = []
+
+    def fake(base: str, _cwd: Path) -> str:
+        calls.append(base)
+        return "1\t0\tsrc/a.py\n"
+
+    assert run(_args("--base", "main", "--exclude", pattern), numstat_fn=fake) == 2
+    assert calls == []
+    err = capsys.readouterr().err
+    assert "exclusão inválida" in err
+    assert "(F-ADR-04)" in err
+
+
+def test_exclude_invalido_entre_validos(capsys: pytest.CaptureFixture[str]) -> None:
+    calls: list[str] = []
+
+    def fake(base: str, _cwd: Path) -> str:
+        calls.append(base)
+        return ""
+
+    args = _args(
+        "--base",
+        "main",
+        "--exclude",
+        "src/vendor/**",
+        "--exclude",
+        "**/*.js",
+        "--exclude",
+        "lib/vendor/**",
+    )
+    assert run(args, numstat_fn=fake) == 2
+    assert calls == []
+    assert "'**/*.js'" in capsys.readouterr().err
+
+
+def test_exclude_com_hifen_e_so_espacos_pelo_formato_da_action() -> None:
+    parser = argparse.ArgumentParser()
+    configure_parser(parser)
+    args = parser.parse_args(["--base", "main", "--exclude=-x/vendor/**", "--exclude=   "])
+    assert args.exclude == ["-x/vendor/**", "   "]
+    assert run(args, numstat_fn=_fake("")) == 2
 
 
 def test_exclude_padrao_none() -> None:

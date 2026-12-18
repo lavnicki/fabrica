@@ -19,6 +19,8 @@ DEFAULT_EXCLUDES: list[str] = [
     "**/migrations/*_snapshot*",
 ]
 
+_WILDCARDS = frozenset("*?[")
+
 _BRACES = re.compile(r"\{([^{}]*) => ([^{}]*)\}")
 
 
@@ -27,6 +29,20 @@ def matches(path: str, pattern: str) -> bool:
     if fnmatch.fnmatchcase(path, pattern):
         return True
     return pattern.startswith("**/") and fnmatch.fnmatchcase(path, pattern[3:])
+
+
+def extra_exclude_error(pattern: str) -> str | None:
+    """Recusa um glob extra amplo demais; devolve o motivo, ou `None` se ele vale.
+
+    Os padrões extras servem para código de terceiros sem alteração (ex.: `static/vendor/**`)
+    e precisam começar por um diretório literal: `**/*.js` ou `*.py` esvaziariam o G4.
+    """
+    if pattern != pattern.strip() or not pattern:
+        return "vazio ou com espaço nas pontas"
+    first, sep, _rest = pattern.partition("/")
+    if not sep or not first or first in {".", ".."} or _WILDCARDS & set(first):
+        return "precisa começar por um diretório literal (ex.: src/static/vendor/**)"
+    return None
 
 
 def _new_path(raw: str) -> str:
@@ -81,7 +97,10 @@ def configure_parser(parser: argparse.ArgumentParser) -> None:
         "--exclude",
         action="append",
         default=None,
-        help="Glob extra a ignorar (somado aos padrões); pode repetir.",
+        help=(
+            "Glob extra a ignorar (somado aos padrões), para código de terceiros sem alteração;"
+            " precisa começar por um diretório literal. Pode repetir."
+        ),
     )
 
 
@@ -90,8 +109,16 @@ def run(
     cwd: Path | None = None,
     numstat_fn: Callable[[str, Path], str] = git_numstat,
 ) -> int:
-    """Calcula o tamanho do PR; devolve 1 se passar do máximo, senão 0."""
-    excludes = [*DEFAULT_EXCLUDES, *(args.exclude or [])]
+    """Calcula o tamanho do PR; devolve 1 se passar do máximo, senão 0 (2: exclusão inválida)."""
+    extras: list[str] = args.exclude or []
+    for pattern in extras:
+        reason = extra_exclude_error(pattern)
+        if reason is not None:
+            print(f"exclusão inválida {pattern!r}: {reason} (F-ADR-04)", file=sys.stderr)
+            return 2
+    if extras:
+        print(f"pr_size: exclusões do produto: {', '.join(extras)}")
+    excludes = [*DEFAULT_EXCLUDES, *extras]
     numstat = numstat_fn(args.base, cwd or Path.cwd())
     total = count_lines(numstat, excludes)
     print(f"pr_size: {total} linhas (máx {args.max})")

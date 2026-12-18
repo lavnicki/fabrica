@@ -1,4 +1,5 @@
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -85,6 +86,33 @@ def test_example_emails_allowed(email: str) -> None:
 @pytest.mark.parametrize("email", ["a@notexample.com", "a@example.com.br", "a@example.net"])
 def test_lookalike_domains_flagged(email: str) -> None:
     assert kinds(email) == ["email"]
+
+
+@pytest.mark.parametrize(
+    ("line", "flagged"),
+    [
+        ("contato: joao.silva+x@empresa.com.br", True),
+        ("xx-a.b@exemplo.com", True),
+        ("(a@b.co)", True),
+        ("a@example.com e b@example.org", False),
+    ],
+)
+def test_email_starts_at_run_boundary(line: str, flagged: bool) -> None:
+    assert [f.kind for f in scan({"f": line}, set())] == (["email"] if flagged else [])
+
+
+@pytest.mark.parametrize("filler", ["A" * 300_000, "a." * 150_000, "9-" * 150_000])
+def test_long_line_without_at_is_linear(filler: str) -> None:
+    started = time.perf_counter()
+    assert scan({"bundle.js": f"//# sourceMappingURL=data:;base64,{filler}"}, set()) == []
+    assert time.perf_counter() - started < 3
+
+
+def test_long_line_with_real_email_at_end() -> None:
+    line = "x" * 300_000 + " fulano@empresa.com"
+    started = time.perf_counter()
+    assert [f.kind for f in scan({"f": line}, set())] == ["email"]
+    assert time.perf_counter() - started < 3
 
 
 def test_email_mix_flags_only_real_one() -> None:

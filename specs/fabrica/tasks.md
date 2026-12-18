@@ -193,8 +193,16 @@
   - do not touch: as exclusões padrão
   - done when: os testes cobrem a soma com os padrões, um diretório `vendor` de 5.000 linhas fora da conta, cada forma recusada (`**`, `**/*.js`, `*.py`, `*/vendor/**`, sem `/`, `/x/**`, `./x/**`, `../x/**`, `?` e `[` no 1º segmento, espaço nas pontas, vazio) sem ler o diff, e um inválido entre válidos — test: `pytest tests/test_pr_size.py -q && python scripts/check.py`
 
+- [ ] **F-T23 `scan-sensitive` linear em linhas longas** — covers [FR7 (G2)] — tier: standard — (depends on F-T4)
+  - Motivo: a regex de e-mail recomeça em cada posição de uma sequência sem `@` e relê a sequência inteira, o que dá tempo quadrático. O sourcemap base64 do bundle do Pluggy Connect (uma linha de 595.824 caracteres, A-T20b do `app-financas`) passou de 4 minutos sem terminar.
+  - files: editar `src/fabrica_tools/scan_sensitive.py` (só a regex de e-mail), `tests/test_scan_sensitive.py` e `specs/fabrica/tasks.md` (só esta entrada e a contagem por tier)
+  - inputs/outputs: a busca de e-mail só começa no início de uma sequência de caracteres permitidos antes do `@` (lookbehind negativo), e acha os mesmos e-mails de antes.
+  - follow: FR7 (G2)
+  - do not touch: as regras de CPF, CNPJ e cartão; a allowlist
+  - done when: uma linha de 300 mil caracteres sem `@` (letras, `a.` e `9-` repetidos) e uma com um e-mail real no fim são varridas em menos de 3 s cada, com o mesmo resultado; os e-mails no início, depois de `-`, entre parênteses e os de `example.com`/`example.org` seguem como antes — test: `pytest tests/test_scan_sensitive.py -q && python scripts/check.py`
+
 ## Contagem por tier
 - light: 2 (F-T1, F-T10)
-- standard: 8 (F-T2, F-T4, F-T5, F-T6, F-T7, F-T8, F-T11, F-T22)
+- standard: 9 (F-T2, F-T4, F-T5, F-T6, F-T7, F-T8, F-T11, F-T22, F-T23)
 - strong: 4 (F-T3, F-T20, F-T21, F-T17)
 - human: 1 (F-T9)

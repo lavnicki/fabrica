@@ -18,7 +18,10 @@ _ALLOWED_EMAIL_DOMAINS = ("example.com", "example.org")
 _CPF = re.compile(r"\d{3}\.\d{3}\.\d{3}-\d{2}")
 _CNPJ = re.compile(r"\d{2}\.\d{3}\.\d{3}/\d{4}-\d{2}")
 _CARD = re.compile(r"(?<!\d)(?:\d[ -]?){12,18}\d(?!\d)")
-_EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@([A-Za-z0-9.-]+\.[A-Za-z]{2,})")
+# O lookbehind só deixa a busca começar no início de uma sequência de caracteres do usuário:
+# sem ele, cada posição de uma sequência longa sem `@` (ex.: um sourcemap base64 de 600 mil
+# caracteres num bundle de terceiros) relê a sequência inteira, e o tempo fica quadrático (F-T23).
+_EMAIL = re.compile(r"(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@([A-Za-z0-9.-]+\.[A-Za-z]{2,})")
 
 
 @dataclass(frozen=True)

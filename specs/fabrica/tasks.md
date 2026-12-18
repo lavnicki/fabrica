@@ -193,8 +193,6 @@
   - do not touch: as exclusões padrão
   - done when: os testes cobrem a soma com os padrões, um diretório `vendor` de 5.000 linhas fora da conta, cada forma recusada (`**`, `**/*.js`, `*.py`, `*/vendor/**`, sem `/`, `/x/**`, `./x/**`, `../x/**`, `?` e `[` no 1º segmento, espaço nas pontas, vazio) sem ler o diff, e um inválido entre válidos — test: `pytest tests/test_pr_size.py -q && python scripts/check.py`
 
-- [x] **F-T23 `scan-sensitive` linear em linhas longas** — substituída pela F-T24 (2026-12-18, decisão delegada: três `CHANGES_REQUESTED` no #33; o 3º recusou os fragmentos de domínio na allowlist).
-
 - [ ] **F-T24 `scan-sensitive` linear em linhas longas (reespecificada)** — covers [FR7 (G2)] — tier: standard — (depends on F-T4)
   - Reespecificação da F-T23 (PR #33, `needs-human`). O requisito novo vem do 3º ciclo: a allowlist ignora a linha inteira, então os endereços fictícios dos testes novos são montados por concatenação (`AT = "@"`) e a allowlist não muda.
   - Motivo: a regex de e-mail recomeça em cada posição de uma sequência sem `@` e relê a sequência inteira, o que dá tempo quadrático. O sourcemap base64 do bundle do Pluggy Connect (uma linha de 595.824 caracteres, A-T20b do `app-financas`) passou de 4 minutos sem terminar.

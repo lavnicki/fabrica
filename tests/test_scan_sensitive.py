@@ -1,10 +1,23 @@
+import re
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
 
 from fabrica_tools.cli import main
-from fabrica_tools.scan_sensitive import Finding, load_allowlist, luhn_valid, run_cli, scan
+from fabrica_tools.scan_sensitive import (
+    Finding,
+    _email_domains,
+    load_allowlist,
+    luhn_valid,
+    run_cli,
+    scan,
+)
+
+# Montado por concatenação: o G2 roda neste repositório, e os endereços dos casos de borda
+# não entram na allowlist (F-T24).
+AT = "@"
 
 # Dados FICTÍCIOS: listados em config/sensitive_allowlist.txt para o scanner ignorá-los.
 CPF = "123.456.789-09"
@@ -85,6 +98,57 @@ def test_example_emails_allowed(email: str) -> None:
 @pytest.mark.parametrize("email", ["a@notexample.com", "a@example.com.br", "a@example.net"])
 def test_lookalike_domains_flagged(email: str) -> None:
     assert kinds(email) == ["email"]
+
+
+@pytest.mark.parametrize(
+    ("line", "flagged"),
+    [
+        (f"contato: joao.silva+x{AT}empresa.com.br", True),
+        (f"xx-a.b{AT}exemplo.com", True),
+        (f"(a{AT}b.co)", True),
+        (f"a{AT}example.com e b{AT}example.org", False),
+        (f"a{AT}example.org+b{AT}host.invalid", True),  # o 2º começa onde o 1º (permitido) acaba
+        (
+            f"a{AT}b{AT}empresa.com",
+            True,
+        ),  # o 1º `@` não casa (domínio sem ponto); o `finditer` retoma e acha o 2º
+        (f"x{AT}nada a{AT}{AT}empresa.com", False),
+        (f"x{AT}nada b{AT}empresa.com", True),
+    ],
+)
+def test_email_starts_at_run_boundary(line: str, flagged: bool) -> None:
+    assert [f.kind for f in scan({"f": line}, set())] == (["email"] if flagged else [])
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        f"a{AT}example.org+b{AT}host.invalid",
+        f"a{AT}b{AT}empresa.com x.y{AT}z.co",
+        f"{AT}{AT}a{AT}{AT}b.cc{AT}d.ee",
+        f"u{AT}d.c u{AT}d.cc.c-v{AT}e.ff",
+        f"a{AT}b.cc.dd{AT}e.ff",
+        f"--{AT}--.aa+{AT}b.cc",
+    ],
+)
+def test_email_domains_match_direct_regex(line: str) -> None:
+    direct = re.compile(r"[A-Za-z0-9._%+-]+@([A-Za-z0-9.-]+\.[A-Za-z]{2,})")
+    assert list(_email_domains(line)) == [m.group(1) for m in direct.finditer(line)]
+
+
+@pytest.mark.parametrize(("unit", "times"), [("A", 300_000), ("a.", 150_000), ("9-", 150_000)])
+def test_long_line_without_at_is_linear(unit: str, times: int) -> None:
+    line = f"//# sourceMappingURL=data:;base64,{unit * times}"
+    started = time.perf_counter()
+    assert scan({"bundle.js": line}, set()) == []
+    assert time.perf_counter() - started < 3
+
+
+def test_long_line_with_real_email_at_end() -> None:
+    line = "x" * 300_000 + f" fulano{AT}empresa.com"
+    started = time.perf_counter()
+    assert [f.kind for f in scan({"f": line}, set())] == ["email"]
+    assert time.perf_counter() - started < 3
 
 
 def test_email_mix_flags_only_real_one() -> None:

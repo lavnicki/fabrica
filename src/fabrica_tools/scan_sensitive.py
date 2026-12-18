@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 import subprocess
 import sys
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -18,7 +19,8 @@ _ALLOWED_EMAIL_DOMAINS = ("example.com", "example.org")
 _CPF = re.compile(r"\d{3}\.\d{3}\.\d{3}-\d{2}")
 _CNPJ = re.compile(r"\d{2}\.\d{3}\.\d{3}/\d{4}-\d{2}")
 _CARD = re.compile(r"(?<!\d)(?:\d[ -]?){12,18}\d(?!\d)")
-_EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@([A-Za-z0-9.-]+\.[A-Za-z]{2,})")
+_EMAIL_LOCAL = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._%+-")
+_EMAIL_DOMAIN = re.compile(r"[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 
 
 @dataclass(frozen=True)
@@ -58,8 +60,33 @@ def _email_is_real(domain: str) -> bool:
     )
 
 
+def _email_domains(line: str) -> Iterator[str]:
+    """Os domínios que `[A-Za-z0-9._%+-]+@([A-Za-z0-9.-]+\\.[A-Za-z]{2,})` acharia com `finditer`.
+
+    A regex direta recomeça em cada posição de uma sequência sem `@` e relê a sequência
+    inteira: tempo quadrático numa linha longa (ex.: um sourcemap base64 de 600 mil
+    caracteres, F-T23). Aqui cada `@` é visitado uma vez: a parte local é a sequência de
+    caracteres permitidos logo antes dele, cortada no fim do achado anterior (o `finditer`
+    retoma ali: um endereço colado ao fim de outro permitido também é achado), e o domínio
+    casa a partir do `@`.
+    """
+    resume = 0
+    at = line.find("@")
+    while at != -1:
+        start = at
+        while start > resume and line[start - 1] in _EMAIL_LOCAL:
+            start -= 1
+        domain = _EMAIL_DOMAIN.match(line, at + 1) if start < at else None
+        if domain is not None:
+            yield domain.group()
+            resume = domain.end()
+            at = line.find("@", resume)
+        else:
+            at = line.find("@", at + 1)
+
+
 def _has_real_email(line: str) -> bool:
-    return any(_email_is_real(match.group(1)) for match in _EMAIL.finditer(line))
+    return any(_email_is_real(domain) for domain in _email_domains(line))
 
 
 def _kinds_in_line(line: str) -> list[Kind]:

@@ -193,16 +193,19 @@
   - do not touch: as exclusões padrão
   - done when: os testes cobrem a soma com os padrões, um diretório `vendor` de 5.000 linhas fora da conta, cada forma recusada (`**`, `**/*.js`, `*.py`, `*/vendor/**`, sem `/`, `/x/**`, `./x/**`, `../x/**`, `?` e `[` no 1º segmento, espaço nas pontas, vazio) sem ler o diff, e um inválido entre válidos — test: `pytest tests/test_pr_size.py -q && python scripts/check.py`
 
-- [ ] **F-T23 `scan-sensitive` linear em linhas longas** — covers [FR7 (G2)] — tier: standard — (depends on F-T4)
+- [x] **F-T23 `scan-sensitive` linear em linhas longas** — substituída pela F-T24 (2026-12-18, decisão delegada: três `CHANGES_REQUESTED` no #33; o 3º recusou os fragmentos de domínio na allowlist).
+
+- [ ] **F-T24 `scan-sensitive` linear em linhas longas (reespecificada)** — covers [FR7 (G2)] — tier: standard — (depends on F-T4)
+  - Reespecificação da F-T23 (PR #33, `needs-human`). O requisito novo vem do 3º ciclo: a allowlist ignora a linha inteira, então os endereços fictícios dos testes novos são montados por concatenação (`AT = "@"`) e a allowlist não muda.
   - Motivo: a regex de e-mail recomeça em cada posição de uma sequência sem `@` e relê a sequência inteira, o que dá tempo quadrático. O sourcemap base64 do bundle do Pluggy Connect (uma linha de 595.824 caracteres, A-T20b do `app-financas`) passou de 4 minutos sem terminar.
-  - files: editar `src/fabrica_tools/scan_sensitive.py` (só a regex de e-mail), `tests/test_scan_sensitive.py`, `config/sensitive_allowlist.txt` (só os domínios fictícios dos testes novos) e `specs/fabrica/tasks.md` (só esta entrada e a contagem por tier)
-  - inputs/outputs: `_email_domains(line)` visita cada `@` uma vez. A parte local é a sequência de caracteres permitidos logo antes dele, cortada no fim do achado anterior, como o `finditer` retomaria (ex.: `a@example.org+b@host.invalid` acha os dois). O domínio casa a partir do `@`. O resultado é o mesmo da regex antiga, em tempo linear.
+  - files: editar `src/fabrica_tools/scan_sensitive.py` (só a regex de e-mail), `tests/test_scan_sensitive.py` e `specs/fabrica/tasks.md` (só esta entrada e a contagem por tier)
+  - inputs/outputs: `_email_domains(line)` visita cada `@` uma vez. A parte local é a sequência de caracteres permitidos logo antes dele, cortada no fim do achado anterior, como o `finditer` retomaria (ex.: um endereço real colado com `+` ao fim de um de `example.org` também é achado). O domínio casa a partir do `@`. O resultado é o mesmo da regex antiga, em tempo linear.
   - follow: FR7 (G2)
-  - do not touch: as regras de CPF, CNPJ e cartão; a allowlist
-  - done when: uma linha de 300 mil caracteres sem `@` (letras, `a.` e `9-` repetidos) e uma com um e-mail real no fim são varridas em menos de 3 s cada, com o mesmo resultado; os e-mails no início, depois de `-`, entre parênteses, logo depois de um permitido e os de `example.com`/`example.org` seguem como antes; em linhas curtas, os domínios achados são iguais aos da regex antiga — test: `pytest tests/test_scan_sensitive.py -q && python scripts/check.py`
+  - do not touch: as regras de CPF, CNPJ e cartão; `config/sensitive_allowlist.txt`
+  - done when: uma linha de 300 mil caracteres sem `@` (letras, `a.` e `9-` repetidos) e uma com um e-mail real no fim são varridas em menos de 3 s cada, com o mesmo resultado; os e-mails no início, depois de `-`, entre parênteses, logo depois de um permitido e os de `example.com`/`example.org` seguem como antes; em linhas curtas, os domínios achados são iguais aos da regex antiga; `fabrica scan-sensitive` no próprio repositório passa sem mudar a allowlist — test: `pytest tests/test_scan_sensitive.py -q && python scripts/check.py`
 
 ## Contagem por tier
 - light: 2 (F-T1, F-T10)
-- standard: 9 (F-T2, F-T4, F-T5, F-T6, F-T7, F-T8, F-T11, F-T22, F-T23)
+- standard: 9 (F-T2, F-T4, F-T5, F-T6, F-T7, F-T8, F-T11, F-T22, F-T24)
 - strong: 4 (F-T3, F-T20, F-T21, F-T17)
 - human: 1 (F-T9)

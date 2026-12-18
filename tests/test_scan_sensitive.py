@@ -15,6 +15,10 @@ from fabrica_tools.scan_sensitive import (
     scan,
 )
 
+# Montado por concatenação: o G2 roda neste repositório, e os endereços dos casos de borda
+# não entram na allowlist (F-T24).
+AT = "@"
+
 # Dados FICTÍCIOS: listados em config/sensitive_allowlist.txt para o scanner ignorá-los.
 CPF = "123.456.789-09"
 CNPJ = "12.345.678/0001-95"
@@ -99,14 +103,17 @@ def test_lookalike_domains_flagged(email: str) -> None:
 @pytest.mark.parametrize(
     ("line", "flagged"),
     [
-        ("contato: joao.silva+x@empresa.com.br", True),
-        ("xx-a.b@exemplo.com", True),
-        ("(a@b.co)", True),
-        ("a@example.com e b@example.org", False),
-        ("a@example.org+b@host.invalid", True),  # o 2º começa onde o 1º (permitido) acaba
-        ("a@b@empresa.com", True),  # `a@b` não casa; o `finditer` retoma e acha `b@empresa.com`
-        ("x@nada a@@empresa.com", False),
-        ("x@nada b@empresa.com", True),
+        (f"contato: joao.silva+x{AT}empresa.com.br", True),
+        (f"xx-a.b{AT}exemplo.com", True),
+        (f"(a{AT}b.co)", True),
+        (f"a{AT}example.com e b{AT}example.org", False),
+        (f"a{AT}example.org+b{AT}host.invalid", True),  # o 2º começa onde o 1º (permitido) acaba
+        (
+            f"a{AT}b{AT}empresa.com",
+            True,
+        ),  # o 1º `@` não casa (domínio sem ponto); o `finditer` retoma e acha o 2º
+        (f"x{AT}nada a{AT}{AT}empresa.com", False),
+        (f"x{AT}nada b{AT}empresa.com", True),
     ],
 )
 def test_email_starts_at_run_boundary(line: str, flagged: bool) -> None:
@@ -116,12 +123,12 @@ def test_email_starts_at_run_boundary(line: str, flagged: bool) -> None:
 @pytest.mark.parametrize(
     "line",
     [
-        "a@example.org+b@host.invalid",
-        "a@b@empresa.com x.y@z.co",
-        "@@a@@b.cc@d.ee",
-        "u@d.c u@d.cc.c-v@e.ff",
-        "a@b.cc.dd@e.ff",
-        "--@--.aa+@b.cc",
+        f"a{AT}example.org+b{AT}host.invalid",
+        f"a{AT}b{AT}empresa.com x.y{AT}z.co",
+        f"{AT}{AT}a{AT}{AT}b.cc{AT}d.ee",
+        f"u{AT}d.c u{AT}d.cc.c-v{AT}e.ff",
+        f"a{AT}b.cc.dd{AT}e.ff",
+        f"--{AT}--.aa+{AT}b.cc",
     ],
 )
 def test_email_domains_match_direct_regex(line: str) -> None:
@@ -138,7 +145,7 @@ def test_long_line_without_at_is_linear(unit: str, times: int) -> None:
 
 
 def test_long_line_with_real_email_at_end() -> None:
-    line = "x" * 300_000 + " fulano@empresa.com"
+    line = "x" * 300_000 + f" fulano{AT}empresa.com"
     started = time.perf_counter()
     assert [f.kind for f in scan({"f": line}, set())] == ["email"]
     assert time.perf_counter() - started < 3

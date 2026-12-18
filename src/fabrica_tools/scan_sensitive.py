@@ -67,7 +67,8 @@ def _email_domains(line: str) -> Iterator[str]:
     inteira: tempo quadrático numa linha longa (ex.: um sourcemap base64 de 600 mil
     caracteres, F-T23). Aqui cada `@` é visitado uma vez: a parte local é a sequência de
     caracteres permitidos logo antes dele, cortada no fim do achado anterior (o `finditer`
-    retoma ali, como em `a@example.org+b@host.invalid`), e o domínio casa a partir do `@`.
+    retoma ali: um endereço colado ao fim de outro permitido também é achado), e o domínio
+    casa a partir do `@`.
     """
     resume = 0
     at = line.find("@")

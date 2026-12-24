@@ -1,20 +1,93 @@
 # fabrica
 
-Fábrica de software com agentes de IA: papéis (construtor/revisor), checklists, registro central de aprendizados, gates de CI reutilizáveis (composite actions) e templates que os repositórios de produto copiam. O primeiro produto atendido é o `app-financas`.
+Fábrica de software com agentes de IA. Um agente constrói, outro (com modelo diferente e sessão nova) revisa, e gates automáticos no CI decidem se o PR pode entrar. O humano escreve e aprova as specs, guarda os segredos e define o nível de autonomia.
+
+O primeiro produto é o [`app-financas`](https://github.com/lavnicki/app-financas), no ar desde 2026-12-23.
+
+## Como funciona
+
+```mermaid
+flowchart LR
+    S[spec, design e tasks<br/>aprovados pelo dono] --> I[Issue]
+    I --> B[Construtor<br/>worktree próprio]
+    B -- PR --> R[Revisor<br/>outro modelo, sessão nova]
+    R -- pede mudança<br/>até 3 ciclos --> B
+    R -- parecer --> G{Gates<br/>G1 a G4}
+    G --> M[merge-check<br/>e merge]
+    M --> D[Deploy canário<br/>G5]
+    R --> L[LEARNINGS]
+    L -. vira checklist ou teste .-> R
+```
+
+| Gate | O que garante |
+|---|---|
+| G1 | Testes, lint e tipos verdes |
+| G2 | Só dados fictícios: o CI procura CPF, CNPJ, cartão e e-mail real |
+| G3 | Parecer aprovado no commit atual, por executor ou modelo diferente do construtor |
+| G4 | PR de até 400 linhas |
+| G5 | Deploy com smoke test antes de receber tráfego |
+| G6 | Até 3 ciclos por tarefa e pausa perto do limite da assinatura |
+
+Se o 3º ciclo não aprova, a tarefa para e é reespecificada. Nenhum gate é afrouxado para destravar a fila.
+
+### Níveis de autonomia
+
+| Nível | Quem revisa | Quem faz o merge |
+|---|---|---|
+| 0 | Dono | Dono |
+| 1 | Agente revisor | Dono |
+| 2 | Agente revisor e gates | Automático, se tudo está verde |
+| 3 | Fora de escopo por enquanto | — |
+
+Subir de nível é decisão registrada do dono, depois de 10 PRs seguidos sem discordar do revisor. O dono também pode delegar as decisões do dia a dia à sessão principal (FR12); nesse caso o merge só acontece depois do `fabrica merge-check`, e cada decisão fica registrada no PR.
+
+## Resultados até 2026-12-24
+
+Medidos nos PRs do `app-financas`, de 13 a 23/12:
+
+| Métrica | Meta | Resultado |
+|---|---|---|
+| FM1: tarefas que viram PR feito por agente | ≥ 70% | Todos os 133 PRs mergeados têm um agente como construtor |
+| FM4: ciclos construir → revisar por PR | até 3, em média | 1,83 |
+| FM2: custo além das assinaturas | zero | Nenhuma API paga |
+
+As revisões do app geraram 618 achados: 122 `blocker`, 164 `major` e 332 `minor`. O resumo por executor e os problemas que escaparam da revisão estão no [`LEARNINGS.md`](LEARNINGS.md).
 
 ## Estrutura
 
-- `specs/fabrica/`: especificação da própria fábrica (requisitos, design e tarefas).
-- `roles/`: papéis de agente (construtor, revisor) e suas responsabilidades.
-- `checklists/`: checklists usados pelos papéis nas revisões e entregas.
-- `executors.md`: executores de agentes disponíveis e como são acionados.
-- `runbook-orca.md`: procedimento operacional para rodar o fluxo com o Orca.
-- `LEARNINGS.md`: registro central de aprendizados que alimenta as próximas tarefas.
-- `templates/`: arquivos que os repositórios de produto copiam para se adotar a fábrica.
-- `src/fabrica_tools/`: ferramentas de linha de comando (`fabrica`) usadas pelos gates e fluxos.
-- `actions/`: composite actions de CI reutilizáveis.
+| Caminho | Conteúdo |
+|---|---|
+| [`specs/fabrica/`](specs/fabrica/) | Requisitos, design (com ADRs) e tarefas da própria fábrica |
+| [`roles/`](roles/) | Prompts do construtor e do revisor |
+| [`checklists/review.md`](checklists/review.md) | O que o revisor confere em todo PR |
+| [`executors.md`](executors.md) | Qual ferramenta e modelo faz cada papel |
+| [`runbook-orca.md`](runbook-orca.md) | Passo a passo para rodar uma tarefa no Orca |
+| [`LEARNINGS.md`](LEARNINGS.md), [`learnings/`](learnings/) | Resumo dos aprendizados e registro completo dos achados |
+| [`templates/`](templates/) | Arquivos que o produto copia ao adotar a fábrica |
+| [`actions/`](actions/) | Composite actions dos gates: `pr-size`, `review-gate`, `scan-sensitive` |
+| `src/fabrica_tools/` | CLI `fabrica` |
 
-Nota: a maioria desses itens ainda não existe; eles são criados por tarefas posteriores.
+## CLI
+
+| Comando | Uso |
+|---|---|
+| `fabrica pr-size` | G4: falha se o PR passa do limite |
+| `fabrica review-gate` | G3: exige o parecer aprovado no commit atual |
+| `fabrica scan-sensitive` | G2: procura dados sensíveis nos arquivos versionados |
+| `fabrica task-to-issue` | Cria a issue a partir de uma tarefa do `tasks.md` |
+| `fabrica merge-check` | Confere a política e os gates antes do merge delegado |
+| `fabrica collect-learnings` | Extrai os achados dos pareceres dos PRs |
+
+## Adoção por um produto
+
+O produto fixa uma tag da fábrica em `.fabrica/version` e guarda só uma camada fina:
+
+1. Copiar de `templates/`: `AGENTS.base.md` (para o `AGENTS.md`), as permissões do Claude e do Codex, os templates de PR e issue, `pr-gates.yml`, `review-gate.yml`, `levels.md` e `policy.toml`.
+2. Trocar `<OWNER>` e `<TAG>` nos workflows e preencher, em `policy.toml`, os nomes exatos dos checks de G1 e G2.
+3. Criar os labels e registrar o repositório no Orca ("Antes de tudo", no runbook).
+4. Começar no nível 0.
+
+Versão atual: `v0.2.2`. Um exemplo completo é o próprio `app-financas`.
 
 ## Desenvolvimento
 
@@ -22,9 +95,6 @@ Nota: a maioria desses itens ainda não existe; eles são criados por tarefas po
 python -m venv .venv
 source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -e ".[dev]"
-python scripts/check.py
+pre-commit install
+python scripts/check.py     # ruff, mypy e pytest
 ```
-
-## Adoção por um produto
-
-Ver a tarefa F-T10 em `specs/fabrica/tasks.md`.

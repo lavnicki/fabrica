@@ -21,6 +21,8 @@ O app de finanças precisa ser construído com pouco tempo humano e sem custo al
 - **FM3**: **zero incidentes** de agente lendo dado financeiro real ou segredo.
 - **FM4**: no máximo 3 ciclos construir→revisar por tarefa em média. Tarefas que estouram isso indicam tarefa mal especificada.
 
+**Resultado parcial (2026-12-24, `app-financas`):** os 133 PRs mergeados têm um agente como construtor (FM1), sem API paga (FM2), com média de 1,83 ciclo por PR (FM4). Detalhe no `LEARNINGS.md`.
+
 ## Fora de escopo (por enquanto)
 
 - Nível 3 (nuvem, disparado por evento sem o PC ligado). Só entra se o app precisar.
@@ -96,7 +98,7 @@ Como dono, quero que a fábrica não queime o crédito das assinaturas em loop.
 
 **FR9 — Aprendizado da fábrica**
 Como dono, quero que o conhecimento fique no repositório, não na ferramenta.
-- **Dado** um review, **quando** o revisor aponta um problema (ou deixa passar um que aparece depois), **então** isso é registrado em `factory/LEARNINGS.md` (tarefa, executor, modelo, tipo do erro).
+- **Dado** um review, **quando** o revisor aponta um problema (ou deixa passar um que aparece depois), **então** isso é registrado (tarefa, executor, modelo, tipo do erro): o achado, em `learnings/<AAAA-MM>.md`; o que escapou do revisor ou mudou o processo, no `LEARNINGS.md`.
 - **Dado** um tipo de erro recorrente (≥ 3 ocorrências), **quando** identificado, **então** vira item do checklist de review ou, se possível, regra de lint/teste.
 - **Dado** o fim do mês grátis do Codex, **quando** ele sai, **então** o LEARNINGS já tem a comparação "qual modelo vai melhor em cada tipo de tarefa" e o checklist que alimenta o revisor substituto.
 
@@ -118,20 +120,20 @@ Como dono, quero que o conhecimento fique no repositório, não na ferramenta.
 ## Premissas
 
 - FP1: o Orca consegue abrir Claude Code e Codex lado a lado no mesmo worktree e mostrar o uso/limite das assinaturas.
-- FP2: o repositório fica no GitHub (CI gratuito para repositório privado dentro da cota gratuita).
+- FP2: o repositório fica no GitHub. Os dois são públicos desde 2026-12-18 (estudo de caso), e o CI de repositório público não consome cota.
 - FP3: a cota gratuita de CI é suficiente para o volume de PRs do piloto.
 
 ## Questões em aberto
 
 | # | Questão | Dono / próximo passo |
 |---|---|---|
-| FQ1 | Automatizar o encadeamento construtor → revisor via CLI/orquestração do Orca (nível 2) ou manter disparo manual? | Decidir ao sair do nível 1 |
-| FQ2 | Como medir "% do limite da janela" de forma automática (Orca expõe isso? por CLI?) | Fase 3: verificar no Orca |
+| FQ1 | ~~Automatizar o encadeamento construtor → revisor?~~ **Respondida**: no nível 2, o coordenador despacha os dois pela orquestração do Orca (runbook, "Nível 2") | Fechada |
+| FQ2 | Como medir "% do limite da janela" de forma automática? **Parcial**: o Codex grava o uso no registro da sessão, e o runbook lê de lá; o Claude continua sem leitura por CLI | Aberta para o Claude |
 | FQ3 | Qual revisor substituto adotar depois do Codex (Claude com outro modelo vs. OpenCode com modelo grátis) | Decidir com dados do LEARNINGS, fim do mês do Codex |
 | FQ4 | Data de início e fim do mês grátis do Codex | Dono |
-| FQ5 | Cota de CI gratuita do GitHub é suficiente? (FP3) | Fase 3 |
+| FQ5 | ~~Cota de CI gratuita do GitHub é suficiente? (FP3)~~ **Respondida**: deixou de valer com os repositórios públicos (2026-12-18) | Fechada |
 | FQ6 | Nível 3 na nuvem: como o revisor roda lá (Codex via API paga quebra FNF4) | Só se o app precisar |
-| FQ7 | GitHub Free não tem proteção de branch, *auto-merge* nem revisor de environment em repositório privado. Para o nível 2 (merge automático com gates obrigatórios): assinar GitHub Pro (US$ 4/mês), tornar o repositório público ou fazer o merge por um workflow que confere os checks | Antes do nível 2 (encontrado na F-T9, 2026-12-13) |
+| FQ7 | GitHub Free não tem proteção de branch, *auto-merge* nem revisor de environment em repositório privado. Para o nível 2 (merge automático com gates obrigatórios): assinar GitHub Pro (US$ 4/mês), tornar o repositório público ou fazer o merge por um workflow que confere os checks | **Respondida**: o merge do nível 2 passa pelo `fabrica merge-check` (FR12), que confere os gates sem depender da proteção de branch. Desde 2026-12-18 os repositórios são públicos, e a proteção de branch está disponível, mas ainda não foi ligada |
 
 ## Decisões tomadas na Fase 2 (fábrica)
 

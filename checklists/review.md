@@ -11,3 +11,6 @@ O revisor aplica estes itens a cada PR. Este arquivo cresce com o `LEARNINGS.md`
 7. Sem segredo nem dado real (código, fixtures, testes, mensagens).
 8. Nomes e tipos conforme a tarefa.
 9. O PR tem no máximo 400 linhas alteradas.
+10. Concorrência: o que decide uma escrita é lido depois da trava, e as travas são tomadas sempre na mesma ordem.
+11. Datas: fuso explícito, sem relógio implícito em regra, com teste de virada de mês.
+12. A base do PR está atualizada: se a `main` mudou os mesmos diretórios, atualize o branch e revise de novo.

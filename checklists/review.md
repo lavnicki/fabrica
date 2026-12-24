@@ -1,6 +1,6 @@
 # Checklist de review
 
-O revisor aplica estes itens a cada PR. Este arquivo cresce com o `LEARNINGS.md`: tipo de erro recorrente (≥ 3) vira item aqui.
+O revisor aplica estes itens a cada PR. Este arquivo cresce com o `LEARNINGS.md`: tipo de erro recorrente (≥ 3) vira item aqui. O item 12 entrou por um incidente só, que quebrou a `main` (#199 e #200 do `app-financas`).
 
 1. Escopo de arquivos: o PR altera só os arquivos listados na tarefa.
 2. Há um teste que falharia sem o código novo.

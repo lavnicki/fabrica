@@ -21,7 +21,7 @@ O app de finanças precisa ser construído com pouco tempo humano e sem custo al
 - **FM3**: **zero incidentes** de agente lendo dado financeiro real ou segredo.
 - **FM4**: no máximo 3 ciclos construir→revisar por tarefa em média. Tarefas que estouram isso indicam tarefa mal especificada.
 
-**Resultado parcial (2026-12-24, `app-financas`):** os 133 PRs mergeados têm um agente como construtor (FM1), sem API paga (FM2), com média de 1,83 ciclo por PR (FM4). Detalhe no `LEARNINGS.md`.
+**Resultado parcial (2026-12-24, `app-financas`):** sem API paga (FM2) e média de 1,83 ciclo por PR mergeado (FM4). A FM1 ainda não foi medida: ela conta tarefas do `tasks.md`, e o número disponível é de PRs (os 133 mergeados têm um agente como construtor). Detalhe no `LEARNINGS.md`.
 
 ## Fora de escopo (por enquanto)
 
@@ -133,7 +133,7 @@ Como dono, quero que o conhecimento fique no repositório, não na ferramenta.
 | FQ4 | Data de início e fim do mês grátis do Codex | Dono |
 | FQ5 | ~~Cota de CI gratuita do GitHub é suficiente? (FP3)~~ **Respondida**: deixou de valer com os repositórios públicos (2026-12-18) | Fechada |
 | FQ6 | Nível 3 na nuvem: como o revisor roda lá (Codex via API paga quebra FNF4) | Só se o app precisar |
-| FQ7 | GitHub Free não tem proteção de branch, *auto-merge* nem revisor de environment em repositório privado. Para o nível 2 (merge automático com gates obrigatórios): assinar GitHub Pro (US$ 4/mês), tornar o repositório público ou fazer o merge por um workflow que confere os checks | **Respondida**: o merge do nível 2 passa pelo `fabrica merge-check` (FR12), que confere os gates sem depender da proteção de branch. Desde 2026-12-18 os repositórios são públicos, e a proteção de branch está disponível, mas ainda não foi ligada |
+| FQ7 | GitHub Free não tem proteção de branch, *auto-merge* nem revisor de environment em repositório privado. Para o nível 2 (merge automático com gates obrigatórios): assinar GitHub Pro (US$ 4/mês), tornar o repositório público ou fazer o merge por um workflow que confere os checks | **Respondida**: os repositórios são públicos desde 2026-12-18, o que libera a proteção de branch e o *auto-merge* sem custo (a proteção ainda não foi ligada). Com dono delegado (FR12), quem faz o merge é o coordenador, depois do `fabrica merge-check`. Sem delegação, vale o *auto-merge* do GitHub ou o merge pelo dono (runbook, passo 9) |
 
 ## Decisões tomadas na Fase 2 (fábrica)
 

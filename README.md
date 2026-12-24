@@ -22,7 +22,7 @@ flowchart LR
 | Gate | O que garante |
 |---|---|
 | G1 | Testes, lint e tipos verdes |
-| G2 | Só dados fictícios: o CI procura CPF, CNPJ, cartão e e-mail real |
+| G2 | Testes de contrato do conector de dados, só com dados fictícios. Como complemento, o `scan-sensitive` procura CPF, CNPJ, cartão e e-mail real |
 | G3 | Parecer aprovado no commit atual, por executor ou modelo diferente do construtor |
 | G4 | PR de até 400 linhas |
 | G5 | Deploy com smoke test antes de receber tráfego |
@@ -39,7 +39,13 @@ Se o 3º ciclo não aprova, a tarefa para e é reespecificada. Nenhum gate é af
 | 2 | Agente revisor e gates | Automático, se tudo está verde |
 | 3 | Fora de escopo por enquanto | — |
 
-Subir de nível é decisão registrada do dono, depois de 10 PRs seguidos sem discordar do revisor. O dono também pode delegar as decisões do dia a dia à sessão principal (FR12); nesse caso o merge só acontece depois do `fabrica merge-check`, e cada decisão fica registrada no PR.
+Subir de nível é decisão registrada do dono, e cada passagem tem o seu critério (FR6):
+
+- **0 → 1:** entender o fluxo e as falhas típicas, documentadas no `LEARNINGS.md`.
+- **1 → 2:** 10 PRs seguidos sem o dono discordar do revisor.
+- **2 → 3:** todos os gates ativos e estáveis, e o rollback testado.
+
+O dono também pode delegar as decisões do dia a dia à sessão principal (FR12); nesse caso o merge só acontece depois do `fabrica merge-check`, e cada decisão fica registrada no PR.
 
 ## Resultados até 2026-12-24
 
@@ -47,9 +53,10 @@ Medidos nos PRs do `app-financas`, de 13 a 23/12:
 
 | Métrica | Meta | Resultado |
 |---|---|---|
-| FM1: tarefas que viram PR feito por agente | ≥ 70% | Todos os 133 PRs mergeados têm um agente como construtor |
 | FM4: ciclos construir → revisar por PR | até 3, em média | 1,83 |
 | FM2: custo além das assinaturas | zero | Nenhuma API paga |
+
+A FM1 (parte das tarefas do `tasks.md` que vira PR feito por agente) ainda não foi medida: falta contar as tarefas, e não os PRs. À parte dela, os 133 PRs mergeados do app têm um agente como construtor.
 
 As revisões do app geraram 618 achados: 122 `blocker`, 164 `major` e 332 `minor`. O resumo por executor e os problemas que escaparam da revisão estão no [`LEARNINGS.md`](LEARNINGS.md).
 

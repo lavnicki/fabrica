@@ -164,9 +164,9 @@ As **flags exatas** da CLI do Orca entram no `runbook-orca.md` (tarefa F-T7), ve
 
 `learnings/<AAAA-MM>.md`, uma linha por achado (o `LEARNINGS.md` usa as mesmas colunas, só para o que escapou do revisor ou mudou o processo):
 
-| Data | Task | Tier | Builder | Reviewer | Achado | Severidade | Pego por | Ação |
-|---|---|---|---|---|---|---|---|---|
-| 2026-12-20 | T-05 | standard | claude/sonnet | codex | teste não falha sem o código | major | reviewer | checklist #7 |
+| Data | Projeto | Task | Tier | Builder | Reviewer | Achado | Severidade | Pego por | Ação |
+|---|---|---|---|---|---|---|---|---|---|
+| 2026-12-20 | app-exemplo | T-05 | standard | claude/sonnet | codex | teste não falha sem o código | major | reviewer | checklist #7 |
 
 - "Pego por" é `reviewer`, `gate`, `dono` ou `produção`. Um erro que só o dono ou a produção pegou conta como **falha do revisor** (alimenta FQ3 e a regra de descida de nível).
 - Tipo recorrente (≥ 3) → item do `checklists/review.md` ou, de preferência, regra automática (ruff custom, teste de arquitetura).

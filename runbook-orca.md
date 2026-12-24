@@ -358,7 +358,7 @@ Uma vez por semana, na pasta da fábrica, em cada produto:
 "$FABRICA" collect-learnings --repo <dono>/<produto> --since YYYY-MM-DD
 ```
 
-O comando só **imprime** as linhas propostas (não escreve no `LEARNINGS.md`). O dono revisa, cola e abre um PR na fábrica. Tipo recorrente (3 ou mais) vira item do `checklists/review.md` ou regra automática. No fim do mês do Codex: resumo no topo do `LEARNINGS.md` e a decisão de FQ3 em ADR.
+O comando só **imprime** as linhas propostas (não escreve em arquivo nenhum). O dono revisa, cola as linhas em `learnings/AAAA-MM.md` e abre um PR na fábrica; se passar de 400 linhas, divide em lotes (G4). No `LEARNINGS.md` entram só a síntese e o que escapou do revisor ou mudou o processo (FR9). Tipo recorrente (3 ou mais) vira item do `checklists/review.md` ou regra automática. No fim do mês do Codex: resumo no topo do `LEARNINGS.md` e a decisão de FQ3 em ADR.
 
 ## Referência rápida
 

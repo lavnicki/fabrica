@@ -152,7 +152,7 @@ As **flags exatas** da CLI do Orca entram no `runbook-orca.md` (tarefa F-T7), ve
 | **G5** deploy + rollback | `deploy.yml`: migração (compatível com a versão anterior, *expand/contract*) → nova revisão Cloud Run `--no-traffic` → smoke test numa rota de saúde e noutra de prontidão (no `app-financas`, `/health` e `/ready`: o Cloud Run reserva caminhos terminados em `z`) (com ID token, como no job-agent) → 100% do tráfego; se falhar, a revisão nova não recebe tráfego e o job do sync é revertido ao digest anterior | `deploy.yml` |
 | **G6** teto de uso | Label `cycle:n` na issue (o construtor/coordenador incrementa); `cycle:4` → label `needs-human` e parada. Pausa em ~80% da janela: no nível 0–1 o dono olha o medidor do Orca; no nível 2 o coordenador consulta antes de cada dispatch (forma de leitura: FQ2) | issue labels + runbook |
 
-**Proteção de branch na `main`** (desejada; ainda não ligada: hoje quem confere é o `merge-check`): PR obrigatório, `ci` e `pr-gates` obrigatórios, sem push direto. O environment `prod` (deploy/apply) exige aprovação do dono até o nível 2 estar estável.
+**Proteção de branch na `main`** (desejada; ainda não ligada: hoje quem confere é o `merge-check`): PR obrigatório, sem push direto, e como checks obrigatórios os jobs que provam cada gate: os de G1 e G2 do CI do produto (os mesmos nomes de `[checks]` no `policy.toml`), `size` (G4, `pr-gates.yml`) e `review` (G3, `review-gate.yml`). O GitHub exige o nome do job, não o do workflow. O environment `prod` (deploy/apply) exige aprovação do dono até o nível 2 estar estável.
 
 ## Segredos e dados reais fora do alcance dos agentes (FNF1, FNF2)
 - O repositório não tem `.env` real. `.env.example` tem só nomes. O modo de desenvolvimento usa `FakeProvider` + Postgres local (docker compose) com seed fictício.
@@ -166,7 +166,7 @@ As **flags exatas** da CLI do Orca entram no `runbook-orca.md` (tarefa F-T7), ve
 
 | Data | Projeto | Task | Tier | Builder | Reviewer | Achado | Severidade | Pego por | Ação |
 |---|---|---|---|---|---|---|---|---|---|
-| 2026-12-20 | app-exemplo | T-05 | standard | claude/sonnet | codex | teste não falha sem o código | major | reviewer | checklist #7 |
+| 2026-12-20 | app-exemplo | T-05 | standard | claude/sonnet | codex | teste não falha sem o código | major | reviewer | checklist #2 |
 
 - "Pego por" é `reviewer`, `gate`, `dono` ou `produção`. Um erro que só o dono ou a produção pegou conta como **falha do revisor** (alimenta FQ3 e a regra de descida de nível).
 - Tipo recorrente (≥ 3) → item do `checklists/review.md` ou, de preferência, regra automática (ruff custom, teste de arquitetura).

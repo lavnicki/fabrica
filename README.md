@@ -13,7 +13,8 @@ flowchart LR
     B -- PR --> R[Revisor<br/>outro modelo, sessão nova]
     R -- pede mudança<br/>até 3 ciclos --> B
     R -- parecer --> G{Gates<br/>G1 a G4}
-    G --> M[merge-check<br/>e merge]
+    G -- com dono delegado --> K[merge-check] --> M[Merge]
+    G -- sem delegação:<br/>dono ou auto-merge --> M
     M --> D[Deploy canário<br/>G5]
     R --> L[LEARNINGS]
     L -. vira checklist ou teste .-> R

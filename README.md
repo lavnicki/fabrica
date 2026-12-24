@@ -1,6 +1,6 @@
 # fabrica
 
-Fábrica de software com agentes de IA. Um agente constrói, outro (com modelo diferente e sessão nova) revisa, e gates automáticos no CI decidem se o PR pode entrar. O humano escreve e aprova as specs, guarda os segredos e define o nível de autonomia.
+Fábrica de software com agentes de IA. Um agente constrói, outro (outra ferramenta ou outro modelo, sempre em sessão nova) revisa, e gates automáticos no CI decidem se o PR pode entrar. O humano escreve e aprova as specs, guarda os segredos e define o nível de autonomia.
 
 O primeiro produto é o [`app-financas`](https://github.com/lavnicki/app-financas), no ar desde 2026-12-23.
 
@@ -10,7 +10,7 @@ O primeiro produto é o [`app-financas`](https://github.com/lavnicki/app-financa
 flowchart LR
     S[spec, design e tasks<br/>aprovados pelo dono] --> I[Issue]
     I --> B[Construtor<br/>worktree próprio]
-    B -- PR --> R[Revisor<br/>outro modelo, sessão nova]
+    B -- PR --> R[Revisor<br/>outra ferramenta ou modelo,<br/>sessão nova]
     R -- pede mudança<br/>até 3 ciclos --> B
     R -- parecer --> G{Gates<br/>G1 a G4}
     G -- com dono delegado --> K[merge-check] --> M[Merge]

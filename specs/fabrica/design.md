@@ -58,7 +58,7 @@ src/fabrica_tools/             # pacote Python: funções puras + CLIs
   review_gate.py               # G3
   scan_sensitive.py            # G2 (CPF/CNPJ/cartão/e-mail real)
   task_to_issue.py             # FR1
-  collect_learnings.py         # FR9: lê comentários REVIEW dos PRs dos produtos e propõe linhas no LEARNINGS
+  collect_learnings.py         # FR9: lê comentários REVIEW dos PRs dos produtos e propõe linhas para learnings/AAAA-MM.md
   merge_check.py               # FR12: confere política e gates antes do merge delegado
 actions/
   pr-size/action.yml           # composite actions que os produtos chamam

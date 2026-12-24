@@ -31,14 +31,16 @@ roles/reviewer.md              # prompt do papel revisor
 checklists/review.md           # checklist que o revisor aplica (cresce com o LEARNINGS)
 executors.md                   # papel x tier -> executor/modelo (trocar aqui = trocar executor)
 runbook-orca.md                # passo a passo dos níveis 0-2 no Orca, para qualquer produto
-LEARNINGS.md                   # registro CENTRAL, com coluna "Projeto"
+LEARNINGS.md                   # registro CENTRAL: resumo e o que escapou do revisor
+learnings/AAAA-MM.md           # achados do mês (saída do collect-learnings)
 templates/
   AGENTS.base.md               # regras invioláveis comuns; o AGENTS.md do produto copia
   claude-settings.json         # permissões negadas (segredos, gcloud, psql remoto)
   codex-config.toml            # equivalente para o Codex
   PULL_REQUEST_TEMPLATE.md     # template de PR do produto
   ISSUE_TEMPLATE-task.md       # template de issue de tarefa
-  pr-gates.yml                 # workflow de exemplo que o produto copia
+  pr-gates.yml                 # workflow do G4 que o produto copia
+  review-gate.yml              # workflow do G3 que o produto copia
   levels.md                    # registro de nível de autonomia do produto
   policy.toml                  # política lida pelo merge-check (FR12)
 src/fabrica_tools/             # pacote Python: funções puras + CLIs

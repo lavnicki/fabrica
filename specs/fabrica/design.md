@@ -1,7 +1,7 @@
 # Fábrica de software com agentes — Design
 
 > Fase 3 do SDD: **como** atender `specs/fabrica/spec.md`.
-> Princípio: o app guia a fábrica. Este design entrega só o necessário para os níveis 0–1 e deixa o nível 2 pronto para ser ligado. O nível 3 fica fora.
+> Princípio: o app guia a fábrica. Este design cobre os níveis 0 a 2; o `app-financas` está no nível 2, com dono delegado, desde 2026-12-16. O nível 3 fica fora.
 > Reaproveita convenções já usadas pelo dono em `linkedin-job-agent` (CLAUDE.md com regras invioláveis, ADRs, gates de CI) e `roadmap-site` (specs por feature, plan resumido no PR).
 
 ## Visão geral
@@ -28,7 +28,7 @@ flowchart LR
 
 ## Dois repositórios: fábrica e produto (F-ADR-07)
 
-A fábrica vive no repositório **`fabrica`** (privado). Cada produto (primeiro: **`app-financas`**) guarda só o que as ferramentas exigem dentro dele e consome a fábrica por **versão fixa** (tag `vX.Y.Z`).
+A fábrica vive no repositório **`fabrica`** (público desde 2026-12-18). Cada produto (primeiro: **`app-financas`**) guarda só o que as ferramentas exigem dentro dele e consome a fábrica por **versão fixa** (tag `vX.Y.Z`).
 
 ### Repositório `fabrica`
 ```
@@ -41,7 +41,8 @@ roles/reviewer.md              # prompt do papel revisor
 checklists/review.md           # checklist que o revisor aplica (cresce com o LEARNINGS)
 executors.md                   # papel × tier → executor/modelo (trocar aqui = trocar executor)
 runbook-orca.md                # passo a passo dos níveis 0–2 no Orca, para qualquer produto
-LEARNINGS.md                   # registro CENTRAL, com coluna "Projeto"
+LEARNINGS.md                   # registro CENTRAL: resumo, recorrentes e o que escapou do revisor
+learnings/AAAA-MM.md           # achados do mês, saída do collect-learnings
 templates/
   AGENTS.base.md               # regras invioláveis comuns; o AGENTS.md do produto inclui/copia
   claude-settings.json         # permissões negadas (segredos, gcloud, psql remoto)
@@ -49,13 +50,16 @@ templates/
   PULL_REQUEST_TEMPLATE.md
   ISSUE_TEMPLATE-task.md
   pr-gates.yml                 # workflow de exemplo que o produto copia
+  review-gate.yml              # G3, num workflow próprio
   levels.md
+  policy.toml                  # política lida pelo merge-check (FR12)
 src/fabrica_tools/             # pacote Python: funções puras + CLIs
   pr_size.py                   # G4
   review_gate.py               # G3
   scan_sensitive.py            # G2 (CPF/CNPJ/cartão/e-mail real)
   task_to_issue.py             # FR1
   collect_learnings.py         # FR9: lê comentários REVIEW dos PRs dos produtos e propõe linhas no LEARNINGS
+  merge_check.py               # FR12: confere política e gates antes do merge delegado
 actions/
   pr-size/action.yml           # composite actions que os produtos chamam
   review-gate/action.yml
@@ -73,19 +77,21 @@ CLAUDE.md                      # "@AGENTS.md"
 .github/PULL_REQUEST_TEMPLATE.md
 .github/ISSUE_TEMPLATE/task.md
 .github/workflows/ci.yml       # G1 do produto (testes, RLS, Terraform) + uses: <dono>/fabrica/actions/scan-sensitive@vX
-.github/workflows/pr-gates.yml # uses: <dono>/fabrica/actions/pr-size@vX e review-gate@vX
+.github/workflows/pr-gates.yml # G4: uses <dono>/fabrica/actions/pr-size@vX
+.github/workflows/review-gate.yml # G3: uses <dono>/fabrica/actions/review-gate@vX, só no parecer
 .github/workflows/deploy.yml   # G5
 .fabrica/levels.md             # nível de autonomia DESTE produto
-.fabrica/version               # tag da fábrica em uso (ex.: v0.1.0)
+.fabrica/version               # tag da fábrica em uso (ex.: v0.2.2)
+.fabrica/policy.toml           # nível, dono delegado e checks de G1–G4 (lido pela máquina)
 ```
 
-**Por que composite actions e não workflow reutilizável:** o workflow reutilizável roda no contexto do produto e não enxerga os arquivos da fábrica sem um token. A composite action é baixada inteira na versão pedida, e os scripts ficam em `${{ github.action_path }}`. Requer, no repositório `fabrica`, *Settings → Actions → Access → "Accessible from repositories owned by the user"* (confirmado por PR de teste na tarefa F-T9).
+**Por que composite actions e não workflow reutilizável:** o workflow reutilizável roda no contexto do produto e não enxerga os arquivos da fábrica sem um token. A composite action é baixada inteira na versão pedida, e os scripts ficam em `${{ github.action_path }}`. Com a `fabrica` pública, nenhum ajuste de acesso é necessário; se ela voltar a ser privada, ligar *Settings → Actions → Access → "Accessible from repositories owned by the user"* (F-T9).
 
 **Cópias versus referência:** arquivos que a ferramenta só lê de dentro do repositório (AGENTS.md, CLAUDE.md, permissões, templates do GitHub) são **copiados** e anotados com a versão da fábrica de onde vieram. O resto é **referenciado** pela tag.
 
-**Prompts dos papéis no Orca:** o runbook lança construtor e revisor passando o conteúdo de `roles/*.md` (da pasta local `D:\projects\fabrica`, na versão de `.fabrica/version`) junto com a tarefa no prompt inicial. O agente não precisa ler fora do worktree do produto.
+**Prompts dos papéis no Orca:** o runbook lança construtor e revisor passando o conteúdo de `roles/*.md` (da pasta local da `fabrica`, na versão de `.fabrica/version`) junto com a tarefa no prompt inicial. O agente não precisa ler fora do worktree do produto.
 
-**LEARNINGS central:** agentes nos produtos **não escrevem** no repositório da fábrica. O revisor deixa os achados no comentário `REVIEW:` do PR. Uma vez por semana, o dono (ou a sessão principal) roda `collect_learnings` na fábrica, revisa as linhas propostas e abre um PR na fábrica.
+**LEARNINGS central:** agentes nos produtos **não escrevem** no repositório da fábrica. O revisor deixa os achados no comentário `REVIEW:` do PR. Uma vez por semana, o dono (ou a sessão principal) roda `fabrica collect-learnings` na fábrica, grava a saída em `learnings/<AAAA-MM>.md`, atualiza o resumo do `LEARNINGS.md` e abre um PR na fábrica.
 
 ## Papéis e executores (FR3, FR4, FR5, FR11)
 
@@ -141,12 +147,12 @@ As **flags exatas** da CLI do Orca entram no `runbook-orca.md` (tarefa F-T7), ve
 |---|---|---|
 | **G1** testes/lint/tipos | `ruff check`, `ruff format --check`, `mypy --strict`, `pytest` (cobertura ≥ 95% em `rules/`, ≥ 80% total), testes de isolamento RLS com Postgres no container | `ci.yml` |
 | **G2** contrato do conector | `tests/contract/` com fixtures fictícias; `ci.yml` falha se existir fixture fora de `tests/fixtures/` ou se o scanner achar CPF/CNPJ/número de cartão/e-mail real (regex + allowlist de dados fictícios) | `ci.yml` |
-| **G3** review cruzado | `review_gate.py`: exige um comentário com `REVIEW: APPROVED` posterior ao último commit, `Reviewer` ≠ `Builder` (executor **ou** modelo diferente) e nenhum `blocker` aberto | `pr-gates.yml` |
+| **G3** review cruzado | `review_gate.py`: exige um review do PR com `REVIEW: APPROVED` feito no commit atual, `Reviewer` ≠ `Builder` (executor **ou** modelo diferente) e nenhum `blocker` aberto | `review-gate.yml` |
 | **G4** tamanho | `pr_size.py`: soma `git diff --numstat` contra a base, excluindo `*.lock`, `uv.lock`, `**/migrations/*_snapshot*`, `tests/fixtures/**`, `*.svg` e os globs extras do produto (input `exclude` da action, só código de terceiros sem alteração; cada glob começa por um diretório literal, senão sai 2). Acima de 400 → falha com a mensagem "quebre a tarefa" | `pr-gates.yml` |
-| **G5** deploy + rollback | `deploy.yml`: migração (compatível com a versão anterior, *expand/contract*) → nova revisão Cloud Run `--no-traffic` → smoke test `/healthz` e `/readyz` (com ID token, como no job-agent) → 100% do tráfego; se falhar, a revisão nova não recebe tráfego e o job do sync é revertido ao digest anterior | `deploy.yml` |
+| **G5** deploy + rollback | `deploy.yml`: migração (compatível com a versão anterior, *expand/contract*) → nova revisão Cloud Run `--no-traffic` → smoke test numa rota de saúde e noutra de prontidão (no `app-financas`, `/health` e `/ready`: o Cloud Run reserva caminhos terminados em `z`) (com ID token, como no job-agent) → 100% do tráfego; se falhar, a revisão nova não recebe tráfego e o job do sync é revertido ao digest anterior | `deploy.yml` |
 | **G6** teto de uso | Label `cycle:n` na issue (o construtor/coordenador incrementa); `cycle:4` → label `needs-human` e parada. Pausa em ~80% da janela: no nível 0–1 o dono olha o medidor do Orca; no nível 2 o coordenador consulta antes de cada dispatch (forma de leitura: FQ2) | issue labels + runbook |
 
-**Proteção de branch na `main`:** PR obrigatório, `ci` e `pr-gates` obrigatórios, sem push direto. O environment `prod` (deploy/apply) exige aprovação do dono até o nível 2 estar estável.
+**Proteção de branch na `main`** (desejada; ainda não ligada: hoje quem confere é o `merge-check`): PR obrigatório, sem push direto, e como checks obrigatórios os jobs que provam cada gate: os de G1 e G2 do CI do produto (os mesmos nomes de `[checks]` no `policy.toml`), `size` (G4, `pr-gates.yml`) e `review` (G3, `review-gate.yml`). O GitHub exige o nome do job, não o do workflow. O environment `prod` (deploy/apply) exige aprovação do dono até o nível 2 estar estável.
 
 ## Segredos e dados reais fora do alcance dos agentes (FNF1, FNF2)
 - O repositório não tem `.env` real. `.env.example` tem só nomes. O modo de desenvolvimento usa `FakeProvider` + Postgres local (docker compose) com seed fictício.
@@ -156,11 +162,11 @@ As **flags exatas** da CLI do Orca entram no `runbook-orca.md` (tarefa F-T7), ve
 
 ## Aprendizado (FR9, FR10)
 
-`LEARNINGS.md`, uma linha por achado:
+`learnings/<AAAA-MM>.md`, uma linha por achado (o `LEARNINGS.md` usa as mesmas colunas, só para o que escapou do revisor ou mudou o processo):
 
-| Data | Task | Tier | Builder | Reviewer | Achado | Severidade | Pego por | Ação |
-|---|---|---|---|---|---|---|---|---|
-| 2026-12-20 | T-05 | standard | claude/sonnet | codex | teste não falha sem o código | major | reviewer | checklist #7 |
+| Data | Projeto | Task | Tier | Builder | Reviewer | Achado | Severidade | Pego por | Ação |
+|---|---|---|---|---|---|---|---|---|---|
+| 2026-12-20 | app-exemplo | T-05 | standard | claude/sonnet | codex | teste não falha sem o código | major | reviewer | checklist #2 |
 
 - "Pego por" é `reviewer`, `gate`, `dono` ou `produção`. Um erro que só o dono ou a produção pegou conta como **falha do revisor** (alimenta FQ3 e a regra de descida de nível).
 - Tipo recorrente (≥ 3) → item do `checklists/review.md` ou, de preferência, regra automática (ruff custom, teste de arquitetura).
@@ -171,7 +177,7 @@ As **flags exatas** da CLI do Orca entram no `runbook-orca.md` (tarefa F-T7), ve
 ``.fabrica/levels.md` (no produto)` guarda o nível atual, a data de cada mudança, o motivo e um contador de "PRs seguidos em que o dono concordou com o revisor" (zera a cada discordância; sobe para o nível 2 em 10). Regressão em produção vinda de PR auto-aprovado → desce um nível, com uma linha no registro. A parte que a máquina lê fica no `.fabrica/policy.toml` (TOML estrito, mudado junto com o `levels.md` e só pelo dono): `level`, `delegated_owner` e, em `[checks]`, os nomes exatos dos check runs que provam G1–G4 (FR12). Markdown não serve de política: recuo, bloco de código e link criam ambiguidade (F-T14, F-T15 e F-T18 reespecificadas por isso). PR mergeado por delegação conta como concordância quando o coordenador seguiu o revisor.
 
 ## Custo
-Tudo dentro das assinaturas (Claude, ChatGPT) e do free tier do GitHub Actions (repositório privado: 2.000 min/mês. Estimativa: ~6 min por PR × ~60 PRs/mês ≈ 360 min). Sem API paga.
+Tudo dentro das assinaturas (Claude, ChatGPT) e do GitHub Actions, que não consome cota em repositório público (os dois são públicos desde 2026-12-18; se voltarem a ser privados, valem 2.000 min/mês). Sem API paga.
 
 ## ADRs
 
@@ -205,8 +211,8 @@ Tudo dentro das assinaturas (Claude, ChatGPT) e do free tier do GitHub Actions (
 ### F-ADR-07: Fábrica em repositório próprio, consumida por versão fixa
 - **Contexto:** a fábrica serve a mais de um produto (`app-financas` agora; `linkedin-job-agent` e `roadmap-site` depois). Os ciclos de vida de processo e produto são diferentes, e o LEARNINGS só vale se for central.
 - **Opções:** tudo no repositório do produto; repositório próprio com workflows reutilizáveis; repositório próprio com composite actions + templates copiados.
-- **Decisão:** repositório `fabrica` privado com composite actions, um pacote `fabrica_tools` e templates. Os produtos fixam uma tag e copiam só o que precisa estar no repositório.
-- **Consequências:** atualizar a fábrica num produto = PR trocando a tag (e recopiando templates, se mudaram). Exige liberar o acesso às actions na fábrica. Os produtos podem divergir de versão.
+- **Decisão:** repositório `fabrica` próprio (privado no início, público desde 2026-12-18) com composite actions, um pacote `fabrica_tools` e templates. Os produtos fixam uma tag e copiam só o que precisa estar no repositório.
+- **Consequências:** atualizar a fábrica num produto = PR trocando a tag (e recopiando templates, se mudaram). Os produtos podem divergir de versão.
 
 ### F-ADR-08: Bootstrap de infraestrutura pela sessão principal (exceção controlada)
 - **Contexto:** criar contas, projeto GCP, OAuth client, Supabase, Pluggy e Resend é um trabalho único, cheio de passos manuais, e o dono pediu para fazê-lo com a sessão principal (FF2-7).

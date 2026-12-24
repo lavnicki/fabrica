@@ -1,16 +1,19 @@
 <!-- fabrica: vX.Y.Z -->
 # Runbook do Orca: níveis 0, 1 e 2
 
-Passo a passo para rodar uma tarefa na fábrica, para qualquer produto. Os comandos do Orca foram conferidos nesta máquina em 2026-12-13 com `orca agent-context` e `orca <comando> --help` (o resultado de cada um está na "Referência rápida", no fim). O que a CLI não oferece está marcado como **não suportado**; nada aqui foi inventado.
+Passo a passo para rodar uma tarefa na fábrica, para qualquer produto. Os comandos do Orca foram conferidos em 2026-12-13 com `orca agent-context` e `orca <comando> --help` (o resultado de cada um está na "Referência rápida", no fim). O que a CLI não oferece está marcado como **não suportado**; nada aqui foi inventado.
 
 Convenções (Git Bash; `orca` e `gh` no PATH):
 
 ```bash
-FAB=/d/projects/fabrica                  # a fábrica, na tag do produto
-PROD=/d/projects/<produto>               # pasta local do produto
+BASE=~/projetos                          # onde ficam os repositórios nesta máquina
+FAB=$BASE/fabrica                        # a fábrica, na tag do produto
+PROD=$BASE/<produto>                     # pasta local do produto
 FABRICA="$FAB/.venv/Scripts/fabrica"     # CLI da fábrica
 export PYTHONUTF8=1                      # acentos corretos nos pipes do Python
 ```
+
+`<BASE>` nos comandos do Orca é o mesmo caminho em formato Windows (ex.: `C:/Users/<você>/projetos`).
 
 Siga os níveis na ordem da "Fluxo por nível" do design. Quem muda de nível é o dono (`<produto>/.fabrica/levels.md`).
 
@@ -36,17 +39,17 @@ O Orca só cria worktrees em repositórios registrados. Conferir e, se faltar, r
 
 ```bash
 orca repo list
-orca repo add --path "D:/projects/<produto>"      # só se não aparecer na lista
+orca repo add --path "<BASE>/<produto>"      # só se não aparecer na lista
 ```
 
-Anote o seletor do repositório (`path:D:/projects/<produto>` ou `id:<id>` do `orca repo list`).
+Anote o seletor do repositório (`path:<BASE>/<produto>` ou `id:<id>` do `orca repo list`).
 
 ### C. Marcar o produto como confiável no Codex
 
 O `.codex/config.toml` do projeto (copiado de `templates/codex-config.toml`) **só vale em projeto confiável**. Edite o `~/.codex/config.toml` do usuário:
 
 ```toml
-[projects."D:/projects/<produto>"]
+[projects."<BASE>/<produto>"]
 trust_level = "trusted"
 ```
 
@@ -72,14 +75,14 @@ Observação: a conta do Codex é gerenciada pelo Orca, que usa um `CODEX_HOME` 
 
 ### D. Fixar a versão da fábrica
 
-`<produto>/.fabrica/version` guarda a tag da fábrica em uso (ex.: `v0.1.0`). Antes de **cada** tarefa, confirme que a pasta da fábrica está nessa tag:
+`<produto>/.fabrica/version` guarda a tag da fábrica em uso (ex.: `v0.2.2`). Antes de **cada** tarefa, confirme que a pasta da fábrica está nessa tag:
 
 ```bash
 cat "$PROD/.fabrica/version"
 git -C "$FAB" describe --tags
 ```
 
-Os dois valores têm que ser iguais. Se não forem: `git -C "$FAB" checkout <tag-do-produto>` e só então siga. (Em 2026-12-13 a fábrica ainda não tinha nenhuma tag: `describe --tags` falha com "No names found". A tag `v0.1.0` nasce na tarefa F-T9.)
+Os dois valores têm que ser iguais. Se não forem: `git -C "$FAB" checkout <tag-do-produto>` e só então siga.
 
 ### E. Modelos (ids reais do Orca)
 
@@ -129,7 +132,7 @@ Fluxo da tabela: dono cria a issue, dono cria o worktree e lança o construtor, 
    ```
 3. **Criar o worktree** para a branch `t-xx`, ligado à issue:
    ```bash
-   orca worktree create --repo path:D:/projects/<produto> --name t-05 --branch t-05 \
+   orca worktree create --repo path:<BASE>/<produto> --name t-05 --branch t-05 \
      --base-branch main --issue "$N" --no-parent --json
    ```
 4. **Medidor de uso (G6).** Antes de lançar, olhe o medidor de uso na interface do Orca; pause em ~80% da janela. **Não há comando de CLI para o uso da assinatura** (não suportado): `orca status`, `orca agent-context` e `orca account list` não expõem uso ou limite.
@@ -258,7 +261,7 @@ Antes de tudo: `orca skills get orchestration` (o guia da versão instalada) e `
      ```bash
      orca orchestration dispatch --environment local --task <task_id> --to <handle> --json
      ```
-   - Atalho: `orca orchestration worker-start --environment local --task <task_id> --worktree new-top-level --repo path:D:/projects/<produto> --name t-05 --agent claude --model claude-sonnet-5-5 --json` (cria o worktree, o agente e o dispatch juntos).
+   - Atalho: `orca orchestration worker-start --environment local --task <task_id> --worktree new-top-level --repo path:<BASE>/<produto> --name t-05 --agent claude --model claude-sonnet-5-5 --json` (cria o worktree, o agente e o dispatch juntos).
    Depois **termine o turno**: o Orca acorda o coordenador com a mensagem. Não faça polling.
 6. **Quando o construtor termina** (`worker_done`, com `--outcome succeeded|failed`) o coordenador é acordado. Ele lê com `orca orchestration check --environment local` (consome a caixa da Run) ou `orca orchestration inbox --run <run_id> --full` (reler o que já foi lido), e `orca orchestration worker-read --dispatch <dispatch_id>` para ver a saída. Se o construtor tiver dúvida, ele usa `orca orchestration ask`; o coordenador responde com `orca orchestration reply --id <msg_id> --body "..."`.
 7. **Despachar o revisor** (Codex, sessão nova, mesmo worktree): confira o medidor (passo 4), monte o prompt como no nível 1 e crie outra tarefa + dispatch, ou:
@@ -273,7 +276,7 @@ Antes de tudo: `orca skills get orchestration` (o guia da versão instalada) e `
 
 ### Limitação do merge automático (FQ7)
 
-O dono está no GitHub Free: em repositório privado não há proteção de branch nem auto-merge; o nível 2 exige decidir antes entre GitHub Pro, repositório público ou merge feito por workflow (FQ7). `gh pr merge --auto` existe na CLI (verificado no `--help`), mas só funciona onde o repositório permite auto-merge. Sem essa decisão, no nível 2 o coordenador deixa o PR pronto e o dono faz o merge.
+No GitHub Free, repositório privado não tem proteção de branch nem auto-merge (FQ7). A saída adotada em 2026-12-15 é o dono delegado com `fabrica merge-check`, que funciona nos dois casos; o `app-financas` e a `fabrica` são públicos desde 2026-12-18. `gh pr merge --auto` existe na CLI (verificado no `--help`), mas só funciona onde o repositório permite auto-merge. Sem delegação e sem auto-merge, o coordenador deixa o PR pronto e o dono faz o merge.
 
 ## Dono delegado (FR12)
 
@@ -355,7 +358,7 @@ Uma vez por semana, na pasta da fábrica, em cada produto:
 "$FABRICA" collect-learnings --repo <dono>/<produto> --since YYYY-MM-DD
 ```
 
-O comando só **imprime** as linhas propostas (não escreve no `LEARNINGS.md`). O dono revisa, cola e abre um PR na fábrica. Tipo recorrente (3 ou mais) vira item do `checklists/review.md` ou regra automática. No fim do mês do Codex: resumo no topo do `LEARNINGS.md` e a decisão de FQ3 em ADR.
+O comando só **imprime** as linhas propostas (não escreve em arquivo nenhum). O dono revisa, cola as linhas em `learnings/AAAA-MM.md` e abre um PR na fábrica; se passar de 400 linhas, divide em lotes (G4). No `LEARNINGS.md` entram só a síntese e o que escapou do revisor ou mudou o processo (FR9). Tipo recorrente (3 ou mais) vira item do `checklists/review.md` ou regra automática. No fim do mês do Codex: resumo no topo do `LEARNINGS.md` e a decisão de FQ3 em ADR.
 
 ## Referência rápida
 
@@ -395,7 +398,7 @@ Cada comando usado acima, com o resultado da verificação nesta máquina (2026-
 | `gh pr diff <n>` | ✅ verificado | `gh pr diff --help` |
 | `gh pr list --state merged --search ... --json number` | ✅ verificado | `gh pr list --help` |
 | `gh pr merge <n> --auto --squash` | ✅ verificado | `gh pr merge --help` (depende do plano do GitHub, FQ7) |
-| `git -C D:\projects\fabrica describe --tags` | ✅ verificado | executado (sem tags ainda: "No names found") |
+| `git -C "$FAB" describe --tags` | ✅ verificado | executado |
 | `fabrica task-to-issue TASKS_MD ID [--repo] [--dry-run]` | ✅ verificado | `fabrica task-to-issue --help` |
 | `fabrica collect-learnings --repo --since` | ✅ verificado | `fabrica collect-learnings --help` |
 | Argumentos extras ao agente (`-c sandbox_mode=...`, `-c approval_policy=...`) | ❌ não suportado | `orca agent launch --help` e `orca worktree create --help` não têm flag para isso |

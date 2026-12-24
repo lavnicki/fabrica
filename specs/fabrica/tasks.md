@@ -1,9 +1,10 @@
-# Fábrica de software — Tasks (mínimo para os níveis 0–1)
+# Fábrica de software — Tasks (níveis 0–2)
 
 > Fase 4 do SDD. Cada tarefa precisa ser executável por um agente **sem acesso à conversa** que gerou as specs.
 > Antes de qualquer tarefa, leia `specs/fabrica/spec.md` e `specs/fabrica/design.md` (seções citadas na tarefa) e, depois de F-T2, o `AGENTS.md`.
 > Tiers: `light` (modelo barato), `standard` (médio), `strong` (sessão principal), `human` (o dono, com a sessão principal ao lado).
-> Repositório: **`fabrica`** (`D:\projects\fabrica`), salvo quando a tarefa disser `app-financas` (`D:\projects\app-financas`).
+> Repositório: **`fabrica`**, salvo quando a tarefa disser `app-financas`. Os caminhos `D:\projects\...` das tarefas antigas são da máquina em que elas foram feitas.
+> **Situação em 2026-12-24:** todas as tarefas concluídas, na `v0.2.2`. Follow-ups abertos: #22, #25, #28 e #29.
 > Ordem: F-T1 → (F-T2 ∥ F-T3 ∥ F-T4) → (F-T5 ∥ F-T6) → F-T7 → F-T8 → F-T9 → F-T10. F-T11 pode esperar o primeiro PR do app.
 
 - [x] **F-T1 Esqueleto do repositório `fabrica`** — covers [FR5, F-ADR-07] — tier: light
@@ -143,7 +144,7 @@
   - do not touch: `LEARNINGS.md`
   - done when: testes com 3 comentários de exemplo (aprovado sem achados, mudanças com blocker, comentário fora do formato) — test: `pytest tests/test_collect_learnings.py -q`
 
-- [ ] **F-T20 `merge_check`: política em TOML estrito e decisão do merge delegado** — covers [FR12, FR7, F-ADR-02] — tier: strong — (depends on F-T6)
+- [x] **F-T20 `merge_check`: política em TOML estrito e decisão do merge delegado** — covers [FR12, FR7, F-ADR-02] — tier: strong — (depends on F-T6)
   - Reespecificação da F-T14 (PR #13), da F-T15 (PR #15) e da F-T18 (PR #17), todas `needs-human` no 3º ciclo (2026-12-15). Os achados mostraram que ler a política de um markdown livre (recuo, bloco de código, link, BOM, espaço Unicode) não fecha. Por isso a política lida pela máquina passa a ser um arquivo TOML próprio. O `levels.md` segue como registro humano. A leitura do GitHub e a CLI ficam na F-T19, o check local na F-T16 e a documentação (inclusive o template do `policy.toml`) na F-T17.
   - files: criar `src/fabrica_tools/merge_check.py`, `tests/test_merge_check.py`; editar `specs/fabrica/tasks.md` (só esta entrada e a contagem por tier)
   - inputs/outputs (funções puras, sem rede):
@@ -155,7 +156,7 @@
   - do not touch: os demais arquivos de `src/`
   - done when: os testes cobrem a liberação (níveis 1 e 3 sem o label, nível 2 com ele, `Python < 3.13`), cada bloqueio, chave repetida (também a revogação acrescentada antes de `[checks]`), chave ausente ou desconhecida, `g1`, cada tipo errado, lista vazia, nome vazio ou com espaço nas pontas, `<nome>` bloqueado mesmo com uma execução aprovada chamada `<nome>`, BOM, texto que não é TOML, `checks` que não é tabela, `level` com 5.000 algarismos, 600 listas aninhadas, uma execução verde junto de uma reprovada do mesmo check e motivos sem um marcador fictício recebido — test: `pytest tests/test_merge_check.py -q && python scripts/check.py`
 
-- [ ] **F-T21 `fabrica merge-check`: leitura do GitHub e CLI** — covers [FR12, FR7, F-ADR-02] — tier: strong — (depends on F-T20)
+- [x] **F-T21 `fabrica merge-check`: leitura do GitHub e CLI** — covers [FR12, FR7, F-ADR-02] — tier: strong — (depends on F-T20)
   - Segunda parte da F-T18, separada no 1º ciclo dela pelo G4; a F-T18 foi reespecificada na F-T20 (política em `.fabrica/policy.toml`). A F-T19 (PR #19) ficou `needs-human` no 3º ciclo (2026-12-15) e foi reespecificada aqui, com os achados desse ciclo como requisitos.
   - files: editar `src/fabrica_tools/merge_check.py` (só acrescentar a leitura e a CLI), `src/fabrica_tools/cli.py` e `tests/test_smoke.py` (registrar `merge-check`) e `specs/fabrica/tasks.md` (só esta entrada e a contagem por tier); criar `tests/test_merge_check_run.py`
   - inputs/outputs:
@@ -170,7 +171,7 @@
   - do not touch: os demais arquivos de `src/`; a parte da F-T20 em `merge_check.py`
   - done when: os testes cobrem a liberação com stdout só com o SHA, a delegação revogada na branch padrão, a falha ao ler a política, o head que muda antes ou durante a leitura dos reviews, uma reexecução verde junto de uma falha ou de um check pendente em páginas distintas (o simulador só entrega as páginas seguintes com `--paginate --slurp`), cada review e página inválidos (inclusive página `{}`, item nulo, `commit_id` curto ou não hexadecimal), cada campo inválido do PR com o nome do campo no stderr (inclusive `body` ausente na primeira leitura e só na releitura, `head.sha` curto e não hexadecimal), uma aprovação revogada por um `CHANGES_REQUESTED` válido e posterior na 2ª página (retorno 1 com o motivo fixo do G3), a mesma revogação com o `commit_id` em maiúsculas, o head em maiúsculas liberado em minúsculas, a política lida pela chamada exata (caminho da branch padrão, conteúdo bruto, sem `ref`), o `Builder:` trocado para a identidade do revisor só na releitura (retorno 1, motivo fixo do G3), uma resposta de reviews com 5.000 listas aninhadas (retorno 2), um subprocesso local que emite UTF-8 inválido (retorno 2, stderr igual só à mensagem fixa), o pedido de mudanças sem `commit_id` na 2ª página, o review não enviado ignorado e um marcador fictício que não aparece no stderr (falha de leitura, `headRefOid` inválido e trecho malformado da política) — test: `pytest tests/test_merge_check_run.py -q && python scripts/check.py`
 
-- [ ] **F-T17 Documentar o dono delegado (FR12)** — covers [FR12, FR6, FR8, FR7] — tier: strong — (depends on F-T20, F-T21)
+- [x] **F-T17 Documentar o dono delegado (FR12)** — covers [FR12, FR6, FR8, FR7] — tier: strong — (depends on F-T20, F-T21)
   - Reespecificação da parte de documentação da F-T13 (PR #11, `needs-human` no 3º ciclo), ajustada ao que entrou: política em `.fabrica/policy.toml` (F-T20) e `fabrica merge-check` (F-T21). A F-T16 (check local) foi cancelada por decisão delegada (2026-12-15): o FR7 já pede G1 e G2 no CI do produto, e `check local` segue bloqueado no `merge-check`.
   - files: editar `specs/fabrica/spec.md` (FR12 e a linha FF2-9), `specs/fabrica/design.md` (nota em "Fluxo por nível", "Registro de nível" e FRK7), `runbook-orca.md` (seção "Dono delegado (FR12)" e o passo 9 do nível 2), `templates/levels.md`, `AGENTS.md` (só o mapa), `templates/pr-gates.yml` (sai o job `review`) e `specs/fabrica/tasks.md` (só esta entrada e a contagem por tier); criar `templates/policy.toml` e `templates/review-gate.yml` (workflow só de `pull_request_review`, com o job `review`)
   - inputs/outputs:
@@ -182,7 +183,7 @@
   - do not touch: `src/`, `tests/`
   - done when: `templates/policy.toml` passa em `parse_policy` (válido, `delegated_owner = false`); spec, design, runbook e templates dizem a mesma coisa sobre política, merge e ciclos — test: `python -c "import pathlib; from fabrica_tools.merge_check import parse_policy as p; r = p(pathlib.Path('templates/policy.toml').read_text(encoding='utf-8')); assert r.error is None and not r.delegated"` e `python scripts/check.py`
 
-- [ ] **F-T22 G4: exclusões de código de terceiros declaradas pelo produto** — covers [FR7, F-ADR-04] — tier: standard — (depends on F-T2)
+- [x] **F-T22 G4: exclusões de código de terceiros declaradas pelo produto** — covers [FR7, F-ADR-04] — tier: standard — (depends on F-T2)
   - Motivo: o `app-financas` precisa servir o script oficial do Pluggy Connect sem CDN (5.328 linhas, A-T20b); sem exclusão, nenhum PR com o arquivo passa no G4.
   - files: editar `src/fabrica_tools/pr_size.py`, `tests/test_pr_size.py`, `actions/pr-size/action.yml`, `templates/pr-gates.yml` (comentário com o exemplo), `specs/fabrica/spec.md` (linha do G4), `specs/fabrica/design.md` (tabela dos gates e F-ADR-04) e `specs/fabrica/tasks.md` (só esta entrada e a contagem por tier)
   - inputs/outputs:
@@ -193,7 +194,7 @@
   - do not touch: as exclusões padrão
   - done when: os testes cobrem a soma com os padrões, um diretório `vendor` de 5.000 linhas fora da conta, cada forma recusada (`**`, `**/*.js`, `*.py`, `*/vendor/**`, sem `/`, `/x/**`, `./x/**`, `../x/**`, `?` e `[` no 1º segmento, espaço nas pontas, vazio) sem ler o diff, e um inválido entre válidos — test: `pytest tests/test_pr_size.py -q && python scripts/check.py`
 
-- [ ] **F-T24 `scan-sensitive` linear em linhas longas (reespecificada)** — covers [FR7 (G2)] — tier: standard — (depends on F-T4)
+- [x] **F-T24 `scan-sensitive` linear em linhas longas (reespecificada)** — covers [FR7 (G2)] — tier: standard — (depends on F-T4)
   - Reespecificação da F-T23 (PR #33, `needs-human`). O requisito novo vem do 3º ciclo: a allowlist ignora a linha inteira, então os endereços fictícios dos testes novos são montados por concatenação (`AT = "@"`) e a allowlist não muda.
   - Motivo: a regex de e-mail recomeça em cada posição de uma sequência sem `@` e relê a sequência inteira, o que dá tempo quadrático. O sourcemap base64 do bundle do Pluggy Connect (uma linha de 595.824 caracteres, A-T20b do `app-financas`) passou de 4 minutos sem terminar.
   - files: editar `src/fabrica_tools/scan_sensitive.py` (só a regex de e-mail), `tests/test_scan_sensitive.py` e `specs/fabrica/tasks.md` (só esta entrada e a contagem por tier)

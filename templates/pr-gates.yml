@@ -1,9 +1,9 @@
 # fabrica: vX.Y.Z
-# Copie este arquivo para `.github/workflows/pr-gates.yml` no repositório do produto e
-# substitua <OWNER> e <TAG> (dono e tag da fábrica). O G3 (`review`) fica num workflow
-# separado, `templates/review-gate.yml`, que só roda no parecer: um job pulado aqui deixaria
-# um check `review` com `skipped` no commit, e o `fabrica merge-check` (FR12) exige todas as
-# execuções aprovadas. Os jobs `size` e `review` devem ser exigidos na branch protection.
+# Copy this file to `.github/workflows/pr-gates.yml` in the product repository and replace
+# <OWNER> and <TAG> (owner and tag of the factory). G3 (`review`) lives in a separate
+# workflow, `templates/review-gate.yml`, which only runs on the report: a job skipped here
+# would leave a `review` check as `skipped` on the commit, and `fabrica merge-check` (FR12)
+# requires every run to pass. Branch protection should require the `size` and `review` jobs.
 name: pr-gates
 
 on:
@@ -25,7 +25,7 @@ jobs:
       - uses: <OWNER>/fabrica/actions/pr-size@<TAG>
         with:
           base: origin/${{ github.event.pull_request.base.ref }}
-          # Opcional (F-T22): código de terceiros sem alteração, um glob por linha, cada um
-          # começando por um diretório literal. Mudar esta lista é decisão registrada no PR.
+          # Optional (F-T22): unmodified third-party code, one glob per line, each one
+          # starting with a literal directory. Changing this list is a decision recorded on the PR.
           # exclude: |
-          #   src/<pacote>/static/vendor/**
+          #   src/<package>/static/vendor/**

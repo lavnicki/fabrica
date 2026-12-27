@@ -159,7 +159,7 @@ def args_for(since: str = "2026-12-01") -> argparse.Namespace:
 def test_run_prints_rows(capsys: pytest.CaptureFixture[str]) -> None:
     assert run(args_for(), sample_runner()) == 0
     lines = capsys.readouterr().out.splitlines()
-    assert lines[0].startswith("| Data | Projeto | Task |")
+    assert lines[0].startswith("| Date | Project | Task |")
     assert lines[1].startswith("|---|")
     assert len(lines) == 4
     assert lines[2].startswith("| 2026-12-10 | proj | F-T1 | standard | claude/sonnet-5 |")

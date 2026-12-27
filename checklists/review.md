@@ -1,16 +1,16 @@
-# Checklist de review
+# Review checklist
 
-O revisor aplica estes itens a cada PR. Este arquivo cresce com o `LEARNINGS.md`: tipo de erro recorrente (≥ 3) vira item aqui. O item 12 entrou por um incidente só, que quebrou a `main` (#199 e #200 do `app-financas`).
+The reviewer applies these items to every PR. This file grows with `LEARNINGS.md`: a recurring type of error (≥ 3) becomes an item here. Item 12 came from a single incident, which broke `main` (#199 and #200 in `app-financas`).
 
-1. Escopo de arquivos: o PR altera só os arquivos listados na tarefa.
-2. Há um teste que falharia sem o código novo.
-3. O critério de pronto da tarefa foi atendido.
-4. As regras do `AGENTS.md` foram seguidas.
-5. O acesso a dados passa pelo caminho autorizado do produto.
-6. Nada sensível em logs (dados pessoais ou financeiros).
-7. Sem segredo nem dado real (código, fixtures, testes, mensagens).
-8. Nomes e tipos conforme a tarefa.
-9. O PR tem no máximo 400 linhas alteradas.
-10. Concorrência: o que decide uma escrita é lido depois da trava, e as travas são tomadas sempre na mesma ordem.
-11. Datas: fuso explícito, sem relógio implícito em regra, com teste de virada de mês.
-12. A base do PR está atualizada: se a `main` mudou os mesmos diretórios, atualize o branch e revise de novo.
+1. File scope: the PR changes only the files listed in the task.
+2. There is a test that would fail without the new code.
+3. The task's done criterion was met.
+4. The `AGENTS.md` rules were followed.
+5. Data access goes through the product's authorized path.
+6. Nothing sensitive in logs (personal or financial data).
+7. No secret and no real data (code, fixtures, tests, messages).
+8. Names and types match the task.
+9. The PR has at most 400 changed lines.
+10. Concurrency: whatever decides a write is read after the lock, and locks are always taken in the same order.
+11. Dates: explicit time zone, no implicit clock in a rule, with a month rollover test.
+12. The PR's base is up to date: if `main` changed the same directories, update the branch and review again.

@@ -1,62 +1,62 @@
 # LEARNINGS
 
-Registro central de aprendizados, de todos os produtos.
+Central record of what was learned, across all products.
 
-Agentes nos repositórios dos produtos **não escrevem aqui**. Os achados saem de `fabrica collect-learnings` (a partir dos comentários `REVIEW:` dos PRs) e entram por PR na fábrica.
+Agents in the product repositories **do not write here**. Findings come out of `fabrica collect-learnings` (from the `REVIEW:` comments on the PRs) and go in through a PR in the factory.
 
-| Data | Projeto | Task | Tier | Builder | Reviewer | Achado | Severidade | Pego por | Ação |
+| Date | Project | Task | Tier | Builder | Reviewer | Finding | Severity | Caught by | Action |
 |---|---|---|---|---|---|---|---|---|---|
-| 2026-12-13 | fabrica | F-T5 | standard | claude/claude-sonnet-5-5 | claude/claude-opus-5-5 (sessão principal) | actions/pr-size/action.yml:5 — YAML inválido (`ex.: origin/main` sem aspas); o revisor não validou o YAML e o erro só apareceu quando o app usou a action | blocker | gate | teste `tests/test_yaml_files.py` valida todo YAML versionado (v0.1.1) |
-| 2026-12-13 | fabrica | F-T6 | standard | claude/claude-sonnet-5-5 | claude/claude-opus-5-5 (sessão principal) | src/fabrica_tools/review_gate.py — G3 comparava a data do review com a data do commit, que vem do relógio da máquina de quem comitou; com o relógio 2 min adiantado, um review válido sumia (e um review velho poderia valer) | major | dono | o review só vale se `commit_id` == `head.sha` do PR; comentário solto não conta mais (v0.1.2) |
-| 2026-12-13 | fabrica | F-T6 | standard | claude/claude-sonnet-5-5 | claude/claude-opus-5-5 (sessão principal) | src/fabrica_tools/review_gate.py — parecer com CRLF (Codex no Windows) não era reconhecido: `REVIEW: APPROVED\r` não casava com `[ \t]*$`, e o gate ficava no CHANGES_REQUESTED anterior | major | dono | normaliza CRLF/CR antes de ler `REVIEW:`/`Builder:`/`Reviewer:`; testes com CRLF (v0.1.3) |
-| 2026-12-18 | app-financas | #199, #200 | — | vários | vários | os dois PRs passaram no CI, cada um sobre uma base antiga, e juntos quebraram a `main` | major | gate | o coordenador para o merge quando a `main` mudou os mesmos diretórios desde a base do PR; item 12 do checklist |
-| 2026-12-23 | app-financas | A-T25 | human | claude/claude-opus-5-6 | — | infra/iam.tf — o repositório usa o *immutable subject* do GitHub no OIDC, e os bindings do WIF esperavam o formato antigo: nenhum job conseguiria autenticar (#280) | blocker | produção | prefixo do `sub` com os ids numéricos |
-| 2026-12-23 | app-financas | A-T25 | human | claude/claude-opus-5-6 | — | `/healthz` — o Cloud Run reserva caminhos terminados em `z`; o smoke do primeiro deploy recebeu um 404 que não vinha do app (#281) | blocker | produção | rotas `/health` e `/ready`, com teste que proíbe rota terminada em `z` |
-| 2026-12-23 | app-financas | A-T20b | standard | — | — | a CSP bloqueia o `<style>` do modal da Pluggy, e a janela de conexão ficava presa no carregamento (#186, #283) | major | produção | CSS próprio para o modal, sem afrouxar a CSP |
+| 2026-12-13 | fabrica | F-T5 | standard | claude/claude-sonnet-5-5 | claude/claude-opus-5-5 (main session) | actions/pr-size/action.yml:5 — invalid YAML (an unquoted `ex.: origin/main`); the reviewer did not validate the YAML and the error only showed up when the app used the action | blocker | gate | the test `tests/test_yaml_files.py` validates every tracked YAML file (v0.1.1) |
+| 2026-12-13 | fabrica | F-T6 | standard | claude/claude-sonnet-5-5 | claude/claude-opus-5-5 (main session) | src/fabrica_tools/review_gate.py — G3 compared the review date with the commit date, which comes from the clock of the machine that made the commit; with that clock 2 min fast, a valid review disappeared (and an old review could count) | major | owner | the review only counts if `commit_id` == the PR's `head.sha`; a loose comment no longer counts (v0.1.2) |
+| 2026-12-13 | fabrica | F-T6 | standard | claude/claude-sonnet-5-5 | claude/claude-opus-5-5 (main session) | src/fabrica_tools/review_gate.py — a report with CRLF (Codex on Windows) was not recognized: `REVIEW: APPROVED\r` did not match `[ \t]*$`, and the gate stayed on the previous CHANGES_REQUESTED | major | owner | normalizes CRLF/CR before reading `REVIEW:`/`Builder:`/`Reviewer:`; tests with CRLF (v0.1.3) |
+| 2026-12-18 | app-financas | #199, #200 | — | several | several | both PRs passed CI, each on an old base, and together they broke `main` | major | gate | the coordinator stops the merge when `main` changed the same directories since the PR's base; checklist item 12 |
+| 2026-12-23 | app-financas | A-T25 | human | claude/claude-opus-5-6 | — | infra/iam.tf — the repository uses GitHub's *immutable subject* in OIDC, and the WIF bindings expected the old format: no job would have been able to authenticate (#280) | blocker | production | `sub` prefix with the numeric ids |
+| 2026-12-23 | app-financas | A-T25 | human | claude/claude-opus-5-6 | — | `/healthz` — Cloud Run reserves paths ending in `z`; the smoke test of the first deploy got a 404 that did not come from the app (#281) | blocker | production | `/health` and `/ready` routes, with a test that forbids a route ending in `z` |
+| 2026-12-23 | app-financas | A-T20b | standard | — | — | the CSP blocks the `<style>` of the Pluggy modal, and the connection window was stuck loading (#186, #283) | major | production | our own CSS for the modal, without loosening the CSP |
 
-O registro completo, gerado por `fabrica collect-learnings`, fica em `learnings/`: [`2026-12.md`](learnings/2026-12.md). Esta tabela guarda só o que escapou do revisor ou mudou um gate, o checklist ou o processo.
+The full log, generated by `fabrica collect-learnings`, is in `learnings/`: [`2026-12.md`](learnings/2026-12.md). This table keeps only what escaped the reviewer or changed a gate, the checklist or the process.
 
-## Como ler
+## How to read it
 
-- **Pego por**:
-  - `reviewer`: o revisor apontou no review.
-  - `gate`: um gate automático (CI, G1–G4) barrou.
-  - `dono`: só o dono percebeu.
-  - `produção`: só apareceu em produção.
-- Um achado pego apenas por `dono` ou `produção` conta como **falha do revisor** (alimenta FQ3 e a regra de descida de nível).
-- Tipo recorrente (≥ 3) vira item do `checklists/review.md` ou, de preferência, regra automática (lint custom, teste de arquitetura).
-- Alternância (FR10): a cada 5ª tarefa no mês do Codex, inverter construtor e revisor e registrar com `Builder: codex/...`.
+- **Caught by**:
+  - `reviewer`: the reviewer pointed it out in the review.
+  - `gate`: an automatic gate (CI, G1–G4) blocked it.
+  - `owner`: only the owner noticed.
+  - `production`: it only showed up in production.
+- A finding caught only by `owner` or `production` counts as a **reviewer failure** (it feeds FQ3 and the rule for moving down a level).
+- A recurring type (≥ 3) becomes an item in `checklists/review.md` or, preferably, an automatic rule (custom lint, architecture test).
+- Role swap (FR10): on every 5th task during the Codex month, swap builder and reviewer and record it with `Builder: codex/...`.
 
-## Resumo por executor
+## Summary by executor
 
-PRs mergeados do `app-financas`, de 2026-12-13 a 2026-12-23. "1º ciclo" é aprovado sem pedido de mudança.
+Merged `app-financas` PRs, from 2026-12-13 to 2026-12-23. "1st cycle" means approved with no changes requested.
 
-| Construtor | Tier | PRs | 1º ciclo | Ciclos, em média |
+| Builder | Tier | PRs | 1st cycle | Average cycles |
 |---|---|---|---|---|
-| Haiku 5.5 | light | 1 | 1 | 1,00 |
-| Opus 5.5 | light | 4 | 3 | 1,25 |
-| Sonnet 5.5 | standard | 38 | 20 | 1,58 |
-| Opus 5.5 | standard | 18 | 9 | 1,61 |
-| Opus 5.6 | standard | 18 | 6 | 2,06 |
-| Opus 5.5 | strong | 42 | 19 | 1,90 |
-| Opus 5.6 | strong | 1 | 1 | 1,00 |
+| Haiku 5.5 | light | 1 | 1 | 1.00 |
+| Opus 5.5 | light | 4 | 3 | 1.25 |
+| Sonnet 5.5 | standard | 38 | 20 | 1.58 |
+| Opus 5.5 | standard | 18 | 9 | 1.61 |
+| Opus 5.6 | standard | 18 | 6 | 2.06 |
+| Opus 5.5 | strong | 42 | 19 | 1.90 |
+| Opus 5.6 | strong | 1 | 1 | 1.00 |
 
-Ficam fora 11 PRs sem tier. No total dos 133 PRs, a média é de 1,83 ciclo, e 62 passaram no 1º. Os números não comparam modelos em igualdade: as tarefas são diferentes, e o Opus 5.6 pegou as telas e a mudança de regra depois da entrada no ar.
+11 PRs without a tier are left out. Across all 133 PRs, the average is 1.83 cycles, and 62 passed on the 1st. The numbers do not compare models on equal terms: the tasks are different, and Opus 5.6 got the screens and the rule changes made after launch.
 
-**Leitura até aqui:**
+**Reading so far:**
 
-- No tier `standard`, Sonnet 5.5 e Opus 5.5 ficaram empatados. Vale manter o Sonnet como construtor padrão.
-- A maior parte dos achados está nas specs (274 de 671), e não no código (188). Spec em PR próprio, revisada antes do código, evita ciclos no PR do código.
-- O que a revisão não pegou foi comportamento da plataforma (OIDC, caminhos reservados, CSP num navegador real). Isso só aparece com um deploy de verdade, então o primeiro deploy deve acontecer cedo.
+- In the `standard` tier, Sonnet 5.5 and Opus 5.5 were tied. It is worth keeping Sonnet as the default builder.
+- Most findings are in the specs (274 of 671), not in the code (188). A spec in its own PR, reviewed before the code, saves cycles on the code PR.
+- What review did not catch was platform behavior (OIDC, reserved paths, CSP in a real browser). That only shows up with a real deploy, so the first deploy should happen early.
 
-## Tipos recorrentes
+## Recurring types
 
-Contagem aproximada, por palavra-chave, nos 671 achados:
+Approximate count, by keyword, over the 671 findings:
 
-| Tipo | Achados | Onde é tratado |
+| Type | Findings | Where it is handled |
 |---|---|---|
-| Teste que passa mesmo sem o código novo | ~60 | checklist, item 2 |
-| Dado sensível em log ou mensagem de erro | ~40 | checklist, item 6; logger por allowlist no `app-financas` |
-| Isolamento entre usuários | ~30 | checklist, item 5; teste por tabela no `app-financas` |
-| Concorrência: leitura antes da trava, ordem de travas | ~30 | checklist, item 10 (novo) |
-| Data e fuso: virada de mês, relógio implícito | ~10 | checklist, item 11 (novo) |
+| Test that passes even without the new code | ~60 | checklist, item 2 |
+| Sensitive data in a log or error message | ~40 | checklist, item 6; allowlist logger in `app-financas` |
+| Isolation between users | ~30 | checklist, item 5; per-table test in `app-financas` |
+| Concurrency: read before the lock, lock order | ~30 | checklist, item 10 (new) |
+| Date and time zone: month rollover, implicit clock | ~10 | checklist, item 11 (new) |

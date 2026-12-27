@@ -1,115 +1,115 @@
 <!-- fabrica: vX.Y.Z -->
-# Runbook do Orca: níveis 0, 1 e 2
+# Orca runbook: levels 0, 1 and 2
 
-Passo a passo para rodar uma tarefa na fábrica, para qualquer produto. Os comandos do Orca foram conferidos em 2026-12-13 com `orca agent-context` e `orca <comando> --help` (o resultado de cada um está na "Referência rápida", no fim). O que a CLI não oferece está marcado como **não suportado**; nada aqui foi inventado.
+Step by step to run a task in the factory, for any product. The Orca commands were checked on 2026-12-13 with `orca agent-context` and `orca <command> --help` (the result of each one is in "Quick reference", at the end). What the CLI does not offer is marked **not supported**; nothing here is made up.
 
-Convenções (Git Bash; `orca` e `gh` no PATH):
-
-```bash
-BASE=~/projetos                          # onde ficam os repositórios nesta máquina
-FAB=$BASE/fabrica                        # a fábrica, na tag do produto
-PROD=$BASE/<produto>                     # pasta local do produto
-FABRICA="$FAB/.venv/Scripts/fabrica"     # CLI da fábrica
-export PYTHONUTF8=1                      # acentos corretos nos pipes do Python
-```
-
-`<BASE>` nos comandos do Orca é o mesmo caminho em formato Windows (ex.: `C:/Users/<você>/projetos`).
-
-Siga os níveis na ordem da "Fluxo por nível" do design. Quem muda de nível é o dono (`<produto>/.fabrica/levels.md`).
-
-## Antes de tudo (uma vez por produto)
-
-### A. Criar os labels no GitHub
-
-Rode uma vez por repositório de produto (`--force` atualiza se já existir):
+Conventions (Git Bash; `orca` and `gh` on the PATH):
 
 ```bash
-R=<dono>/<produto>
-for t in light standard strong; do gh label create "tier:$t" --repo "$R" --color 1D76DB --description "Tier da tarefa" --force; done
-for n in 0 1 2 3; do gh label create "cycle:$n" --repo "$R" --color FBCA04 --description "Ciclo de correção $n" --force; done
-gh label create needs-human --repo "$R" --color D93F0B --description "Parou: precisa do dono" --force
-gh label create level-2 --repo "$R" --color 0E8A16 --description "PR elegível a auto-merge (nível 2)" --force
+BASE=~/projects                          # where the repositories live on this machine
+FAB=$BASE/fabrica                        # the factory, at the product's tag
+PROD=$BASE/<product>                     # local product folder
+FABRICA="$FAB/.venv/Scripts/fabrica"     # factory CLI
+export PYTHONUTF8=1                      # correct accents in Python pipes
 ```
 
-Não existe label `cycle:4`: o 4º ciclo vira `needs-human` (passo "Ciclos").
+`<BASE>` in the Orca commands is the same path in Windows format (e.g. `C:/Users/<you>/projects`).
 
-### B. Registrar o produto no Orca
+Follow the levels in the order of "Flow by level" in the design. The owner is the one who changes levels (`<product>/.fabrica/levels.md`).
 
-O Orca só cria worktrees em repositórios registrados. Conferir e, se faltar, registrar:
+## Before anything else (once per product)
+
+### A. Create the labels on GitHub
+
+Run once per product repository (`--force` updates it if it already exists):
+
+```bash
+R=<owner>/<product>
+for t in light standard strong; do gh label create "tier:$t" --repo "$R" --color 1D76DB --description "Task tier" --force; done
+for n in 0 1 2 3; do gh label create "cycle:$n" --repo "$R" --color FBCA04 --description "Fix cycle $n" --force; done
+gh label create needs-human --repo "$R" --color D93F0B --description "Stopped: needs the owner" --force
+gh label create level-2 --repo "$R" --color 0E8A16 --description "PR eligible for auto-merge (level 2)" --force
+```
+
+There is no `cycle:4` label: the 4th cycle becomes `needs-human` (step "Fix cycles").
+
+### B. Register the product in Orca
+
+Orca only creates worktrees in registered repositories. Check and, if it is missing, register it:
 
 ```bash
 orca repo list
-orca repo add --path "<BASE>/<produto>"      # só se não aparecer na lista
+orca repo add --path "<BASE>/<product>"      # only if it is not in the list
 ```
 
-Anote o seletor do repositório (`path:<BASE>/<produto>` ou `id:<id>` do `orca repo list`).
+Note the repository selector (`path:<BASE>/<product>` or `id:<id>` from `orca repo list`).
 
-### C. Marcar o produto como confiável no Codex
+### C. Mark the product as trusted in Codex
 
-O `.codex/config.toml` do projeto (copiado de `templates/codex-config.toml`) **só vale em projeto confiável**. Edite o `~/.codex/config.toml` do usuário:
+The project's `.codex/config.toml` (copied from `templates/codex-config.toml`) **only applies in a trusted project**. Edit the user's `~/.codex/config.toml`:
 
 ```toml
-[projects."<BASE>/<produto>"]
+[projects."<BASE>/<product>"]
 trust_level = "trusted"
 ```
 
-O worktree do revisor fica em outro caminho. Depois de criá-lo (passo "Criar o worktree"), pegue o caminho real e repita o bloco acima para ele:
+The reviewer's worktree is at another path. After creating it (step "Create the worktree"), get the real path and repeat the block above for it:
 
 ```bash
 orca worktree show --worktree branch:t-xx --json
 ```
 
-Não verifiquei se o Codex herda a confiança do repositório principal para os worktrees; trate cada worktree como não confiável até marcar.
+I did not check whether Codex inherits the main repository's trust for worktrees; treat each worktree as untrusted until you mark it.
 
-**Opções por linha de comando (`-c sandbox_mode=... -c approval_policy=...`): não suportado.** `orca agent launch --help` e `orca worktree create --help` não têm flag de argumentos extras para o agente (só `--agent`, `--model`, `--effort`, `--prompt`, `--surface`, `--focus`). Logo, a única proteção do Codex pelo Orca é (C) acima: se o worktree não estiver marcado como confiável, o Codex ignora `sandbox_mode = "workspace-write"` e `approval_policy = "on-request"` e usa o padrão dele. **Confirme a confiança antes de cada lançamento do revisor.**
+**Command-line options (`-c sandbox_mode=... -c approval_policy=...`): not supported.** `orca agent launch --help` and `orca worktree create --help` have no flag for extra agent arguments (only `--agent`, `--model`, `--effort`, `--prompt`, `--surface`, `--focus`). So the only protection for Codex through Orca is (C) above: if the worktree is not marked as trusted, Codex ignores `sandbox_mode = "workspace-write"` and `approval_policy = "on-request"` and uses its own default. **Confirm the trust before each reviewer launch.**
 
-**Rede do Codex (decidido em 2026-12-13):** o template define `network_access = false` e assim fica. O Codex não roda `gh`: o diff vai no prompt, o revisor grava o parecer em `.review/pr-<n>.md` (a pasta `.review/` está no `.gitignore` do produto) e **quem lançou o revisor publica**. Motivo: o revisor lê código e diff, e sem rede não tem como mandar nada para fora.
+**Codex network (decided on 2026-12-13):** the template sets `network_access = false` and it stays that way. Codex does not run `gh`: the diff goes in the prompt, the reviewer writes the report to `.review/pr-<n>.md` (the `.review/` folder is in the product's `.gitignore`) and **whoever launched the reviewer publishes it**. Reason: the reviewer reads code and the diff, and without network access it has no way to send anything out.
 
-### C2. Permissão dos agentes no Orca (BLOQUEANTE)
+### C2. Agent permission in Orca (BLOCKING)
 
-Encontrado em 2026-12-13, no primeiro review real (lavnicki/app-financas#2): o Orca lança o Codex com **`permissions: YOLO mode`** (sem sandbox e sem aprovação), por cima do `.codex/config.toml` do projeto. A origem é a configuração do Orca `agentPermissionDefault = "full-access"` (com `agentPermissionOverrides` vazio; o chat nativo também está em `nativeChatPermissionMode = "full-access"`).
+Found on 2026-12-13, in the first real review (lavnicki/app-financas#2): Orca launches Codex in **`permissions: YOLO mode`** (no sandbox and no approval), overriding the project's `.codex/config.toml`. The source is the Orca setting `agentPermissionDefault = "full-access"` (with `agentPermissionOverrides` empty; the native chat is also on `nativeChatPermissionMode = "full-access"`).
 
-Antes de qualquer tarefa com dado ou código que não seja seu: nas **Configurações do Orca → permissão dos agentes**, troque o padrão (ou crie um override para `codex` e `claude`) para um modo com sandbox/aprovação. Depois, lance o Codex e confira a linha `permissions:` no topo do terminal (`orca terminal read --terminal <handle>`): **não pode dizer `YOLO mode`**. Não há comando de CLI para essa configuração (não suportado).
+Before any task with data or code that is not yours: in **Orca Settings → agent permission**, change the default (or create an override for `codex` and `claude`) to a mode with sandbox/approval. Then launch Codex and check the `permissions:` line at the top of the terminal (`orca terminal read --terminal <handle>`): **it must not say `YOLO mode`**. There is no CLI command for this setting (not supported).
 
-Observação: a conta do Codex é gerenciada pelo Orca, que usa um `CODEX_HOME` próprio (`%APPDATA%\orca\codex-accounts\<id>\home`). A confiança do passo C precisa estar no `config.toml` **dessa** pasta, não (só) no `~/.codex/config.toml`.
+Note: the Codex account is managed by Orca, which uses its own `CODEX_HOME` (`%APPDATA%\orca\codex-accounts\<id>\home`). The trust from step C has to be in the `config.toml` of **that** folder, not (only) in `~/.codex/config.toml`.
 
-### D. Fixar a versão da fábrica
+### D. Pin the factory version
 
-`<produto>/.fabrica/version` guarda a tag da fábrica em uso (ex.: `v0.2.2`). Antes de **cada** tarefa, confirme que a pasta da fábrica está nessa tag:
+`<product>/.fabrica/version` holds the factory tag in use (e.g. `v0.2.2`). Before **each** task, confirm the factory folder is at that tag:
 
 ```bash
 cat "$PROD/.fabrica/version"
 git -C "$FAB" describe --tags
 ```
 
-Os dois valores têm que ser iguais. Se não forem: `git -C "$FAB" checkout <tag-do-produto>` e só então siga.
+The two values must be equal. If they are not: `git -C "$FAB" checkout <product-tag>` and only then continue.
 
-### E. Modelos (ids reais do Orca)
+### E. Models (Orca's real ids)
 
-Conferidos com `orca agent models --agent claude` e `orca agent models --agent codex`. A tabela vem de `executors.md`; se o `executors.md` mudar, mude aqui só os ids.
+Checked with `orca agent models --agent claude` and `orca agent models --agent codex`. The table comes from `executors.md`; if `executors.md` changes, change only the ids here.
 
-| Papel | Tier | Agente | `--model` |
+| Role | Tier | Agent | `--model` |
 |---|---|---|---|
-| Construtor | light | `claude` | `claude-haiku-5-5` |
-| Construtor | standard | `claude` | `claude-sonnet-5-5` |
-| Construtor | strong | `claude` | `claude-opus-5-5` (a sessão principal constrói; o dono acompanha) |
-| Revisor, mês do Codex | todos | `codex` | omitir `--model` (padrão do Orca: `gpt-6.3-astra`); em `strong`, `--model gpt-6.3-astra --effort high` (o `--effort` exige `--model`) |
-| Revisor, depois | light | `claude` | `claude-sonnet-5-5` |
-| Revisor, depois | standard e strong | `claude` | `claude-opus-5-5` (em `strong` o construtor fica no `claude-sonnet-5-5`) |
+| Builder | light | `claude` | `claude-haiku-5-5` |
+| Builder | standard | `claude` | `claude-sonnet-5-5` |
+| Builder | strong | `claude` | `claude-opus-5-5` (the main session builds; the owner follows along) |
+| Reviewer, Codex month | all | `codex` | omit `--model` (Orca's default: `gpt-6.3-astra`); for `strong`, `--model gpt-6.3-astra --effort high` (`--effort` requires `--model`) |
+| Reviewer, afterwards | light | `claude` | `claude-sonnet-5-5` |
+| Reviewer, afterwards | standard and strong | `claude` | `claude-opus-5-5` (for `strong` the builder stays on `claude-sonnet-5-5`) |
 
-Conferir a lista na hora: `orca agent installed` (ids dos agentes: `claude`, `codex`, `copilot`) e `orca agent models --agent <id>`.
+Check the list at the time: `orca agent installed` (agent ids: `claude`, `codex`, `copilot`) and `orca agent models --agent <id>`.
 
-### F. Como montar o prompt
+### F. How to build the prompt
 
-`orca agent launch` recebe o prompt inicial **só como texto** em `--prompt <text>`. Não há flag para ler de arquivo (não suportado). Monte o texto no shell com `$(cat ...)`.
+`orca agent launch` takes the initial prompt **only as text** in `--prompt <text>`. There is no flag to read from a file (not supported). Build the text in the shell with `$(cat ...)`.
 
-O bloco da tarefa sai do `fabrica task-to-issue ... --dry-run`, que imprime em JSON os argumentos do `gh issue create`; o valor depois de `--body` é o bloco:
+The task block comes out of `fabrica task-to-issue ... --dry-run`, which prints the `gh issue create` arguments as JSON; the value after `--body` is the block:
 
 ```bash
 TASKS="$PROD/specs/<feature>/tasks.md"
-ID=T-05                                   # id da tarefa
-N=<numero-da-issue>                       # número devolvido por task-to-issue
-BRANCH=t-05                               # id em minúsculas
+ID=T-05                                   # task id
+N=<issue-number>                          # number returned by task-to-issue
+BRANCH=t-05                               # id in lower case
 
 TASK_BLOCK="$("$FABRICA" task-to-issue "$TASKS" "$ID" --dry-run \
   | python -c "import json,sys; a=json.load(sys.stdin); print(a[a.index('--body')+1])")"
@@ -118,290 +118,290 @@ TIER=$("$FABRICA" task-to-issue "$TASKS" "$ID" --dry-run \
   | python -c "import json,sys; a=json.load(sys.stdin); print([a[i+1] for i,x in enumerate(a) if x=='--label' and a[i+1].startswith('tier:')][0])")
 ```
 
-**Forma usada na prática (2026-12-13):** passar texto longo com quebras de linha e crases por `orca.cmd` é frágil. Grave o prompt completo em `<worktree>/.review/prompt-<id>.md` (pasta fora do git) e passe um `--prompt` curto, sem acentos: `"Leia o arquivo .review/prompt-<id>.md desta pasta e siga as instrucoes dele a risca."`. O diff vai em `.review/pr-<n>.diff` (`gh pr diff <n> > ...`). Assim funcionou no primeiro review do Codex.
+**How it is done in practice (2026-12-13):** passing long text with line breaks and backticks through `orca.cmd` is fragile. Save the full prompt in `<worktree>/.review/prompt-<id>.md` (a folder outside git) and pass a short `--prompt`: `"Read the file .review/prompt-<id>.md in this folder and follow its instructions exactly."`. The diff goes in `.review/pr-<n>.diff` (`gh pr diff <n> > ...`). That is how it worked in the first Codex review.
 
-## Nível 0: o dono revisa e faz o merge
+## Level 0: the owner reviews and merges
 
-Fluxo da tabela: dono cria a issue, dono cria o worktree e lança o construtor, dono revisa, dono faz o merge.
+Flow from the table: the owner creates the issue, creates the worktree and launches the builder, reviews, and merges.
 
-1. **Versão.** Passo D acima.
-2. **Criar a issue.** Rótulos `tier:<tier>` e `cycle:0` saem do próprio comando:
+1. **Version.** Step D above.
+2. **Create the issue.** The labels `tier:<tier>` and `cycle:0` come from the command itself:
    ```bash
-   "$FABRICA" task-to-issue "$TASKS" "$ID" --repo <dono>/<produto> --dry-run   # confira
-   "$FABRICA" task-to-issue "$TASKS" "$ID" --repo <dono>/<produto>             # cria; imprime a URL (N = número)
+   "$FABRICA" task-to-issue "$TASKS" "$ID" --repo <owner>/<product> --dry-run   # check
+   "$FABRICA" task-to-issue "$TASKS" "$ID" --repo <owner>/<product>             # creates; prints the URL (N = number)
    ```
-3. **Criar o worktree** para a branch `t-xx`, ligado à issue:
+3. **Create the worktree** for the `t-xx` branch, linked to the issue:
    ```bash
-   orca worktree create --repo path:<BASE>/<produto> --name t-05 --branch t-05 \
+   orca worktree create --repo path:<BASE>/<product> --name t-05 --branch t-05 \
      --base-branch main --issue "$N" --no-parent --json
    ```
-4. **Medidor de uso (G6).** Antes de lançar, olhe o medidor de uso na interface do Orca; pause em ~80% da janela. **Não há comando de CLI para o uso da assinatura** (não suportado): `orca status`, `orca agent-context` e `orca account list` não expõem uso ou limite.
-5. **Lançar o construtor** (Claude Code, modelo do tier) com `roles/builder.md` + a tarefa:
+4. **Usage meter (G6).** Before launching, look at the usage meter in Orca's interface; pause at ~80% of the window. **There is no CLI command for subscription usage** (not supported): `orca status`, `orca agent-context` and `orca account list` do not expose usage or limits.
+5. **Launch the builder** (Claude Code, the tier's model) with `roles/builder.md` + the task:
    ```bash
-   MODEL=claude-sonnet-5-5                  # standard; veja a tabela do passo E
-   PROMPT="$(cat "$FAB/roles/builder.md"; printf '\n\n---\n# Tarefa (issue #%s, Cycle: 1)\n\n%s\n' "$N" "$TASK_BLOCK")"
+   MODEL=claude-sonnet-5-5                  # standard; see the table in step E
+   PROMPT="$(cat "$FAB/roles/builder.md"; printf '\n\n---\n# Task (issue #%s, Cycle: 1)\n\n%s\n' "$N" "$TASK_BLOCK")"
    orca agent launch --agent claude --worktree branch:t-05 --model "$MODEL" \
      --surface terminal --focus --prompt "$PROMPT" --json
    ```
-   Atalho equivalente, criando worktree e agente de uma vez: `orca worktree create ... --agent claude --model "$MODEL" --prompt "$PROMPT"`.
-6. **Acompanhar.** `orca agent list --worktree branch:t-05` mostra o estado (`working`, `blocked`, `waiting`, `done`) e o id de sessão; `orca agent read <id>` lê o que o agente disse; `orca terminal wait --terminal <handle> --for tui-idle` espera o agente parar (o handle sai de `orca terminal list --worktree branch:t-05`). O construtor abre o PR com `Task:`, `Requisitos:`, `Builder:` e `Cycle:`.
-7. **Revisar e fazer o merge** (o dono): `gh pr diff <n>`, olhar o CI (G1 a G4) e fazer o merge pela interface do GitHub. No nível 0 o revisor automático não roda; o gate G3 (`review-gate`) exige um `REVIEW: APPROVED`, então o dono pode publicar um review próprio no formato do `roles/reviewer.md` ou lançar o Codex como no nível 1.
-8. **Ciclo de correção.** Se pedir mudança, o dono decide: veja "Ciclos" no nível 1; as mesmas regras de label valem.
-9. **Depois do merge:** registre no LEARNINGS (dono) e atualize `<produto>/.fabrica/levels.md` (passo "Depois do merge" do nível 1).
+   Equivalent shortcut, creating the worktree and the agent at once: `orca worktree create ... --agent claude --model "$MODEL" --prompt "$PROMPT"`.
+6. **Follow along.** `orca agent list --worktree branch:t-05` shows the state (`working`, `blocked`, `waiting`, `done`) and the session id; `orca agent read <id>` reads what the agent said; `orca terminal wait --terminal <handle> --for tui-idle` waits for the agent to stop (the handle comes from `orca terminal list --worktree branch:t-05`). The builder opens the PR with `Task:`, `Requirements:`, `Builder:` and `Cycle:`.
+7. **Review and merge** (the owner): `gh pr diff <n>`, look at CI (G1 to G4) and merge in GitHub's interface. At level 0 the automatic reviewer does not run; gate G3 (`review-gate`) requires a `REVIEW: APPROVED`, so the owner can publish their own review in the `roles/reviewer.md` format or launch Codex as in level 1.
+8. **Fix cycle.** If changes are requested, the owner decides: see "Fix cycles" in level 1; the same label rules apply.
+9. **After the merge:** record it in LEARNINGS (owner) and update `<product>/.fabrica/levels.md` (step "After the merge" in level 1).
 
-## Nível 1: o dono lança o Codex como revisor
+## Level 1: the owner launches Codex as reviewer
 
-Passos 1 a 6 do nível 0, mais:
+Steps 1 to 6 of level 0, plus:
 
-### Lançar o revisor (Codex) no mesmo worktree
+### Launch the reviewer (Codex) in the same worktree
 
-Sessão **nova** (nunca a do construtor). O prompt é `roles/reviewer.md` + `checklists/review.md` + o bloco da tarefa + o diff do PR:
+A **new** session (never the builder's). The prompt is `roles/reviewer.md` + `checklists/review.md` + the task block + the PR diff:
 
 ```bash
-PR=<numero-do-pr>
-CYCLE=1                                   # ciclo atual (label cycle:n da issue)
+PR=<pr-number>
+CYCLE=1                                   # current cycle (the issue's cycle:n label)
 
-# G6: confira o medidor do Orca (não há comando) e a confiança do Codex no worktree (passo C)
+# G6: check Orca's meter (there is no command) and Codex's trust in the worktree (step C)
 PROMPT="$(cat "$FAB/roles/reviewer.md"; printf '\n\n---\n'; cat "$FAB/checklists/review.md"; \
-  printf '\n\n---\n# Tarefa (issue #%s, PR #%s, Cycle: %s)\n\n%s\n\n---\n# Diff do PR\n\n```diff\n' "$N" "$PR" "$CYCLE" "$TASK_BLOCK"; \
-  gh pr diff "$PR" --repo <dono>/<produto>; printf '```\n')"
+  printf '\n\n---\n# Task (issue #%s, PR #%s, Cycle: %s)\n\n%s\n\n---\n# PR diff\n\n```diff\n' "$N" "$PR" "$CYCLE" "$TASK_BLOCK"; \
+  gh pr diff "$PR" --repo <owner>/<product>; printf '```\n')"
 
 WT=$(orca worktree show --worktree branch:t-05 --json | python -c "import json,sys; print(json.load(sys.stdin)['result']['worktree']['path'])")
 mkdir -p "$WT/.review" && printf '%s' "$PROMPT" > "$WT/.review/prompt-pr$PR.md"
 
 orca agent launch --agent codex --worktree branch:t-05 \
   --surface terminal --focus --json \
-  --prompt "Leia o arquivo .review/prompt-pr$PR.md desta pasta e siga as instrucoes dele a risca."
-# strong: acrescente  --model gpt-6.3-astra --effort high   (o --effort sozinho é recusado)
+  --prompt "Read the file .review/prompt-pr$PR.md in this folder and follow its instructions exactly."
+# strong: add  --model gpt-6.3-astra --effort high   (--effort on its own is refused)
 ```
 
-O prompt vai num arquivo porque o diff estoura o limite de linha de comando do Windows (~32 mil caracteres). No seletor `path:`, use o caminho absoluto do Windows (`path:C:/Users/...`); a forma do Git Bash (`/c/Users/...`, como sai do `$PWD`) dá `selector_not_found`.
+The prompt goes in a file because the diff exceeds the Windows command-line limit (~32 thousand characters). In the `path:` selector, use the absolute Windows path (`path:C:/Users/...`); the Git Bash form (`/c/Users/...`, as `$PWD` gives it) returns `selector_not_found`.
 
-Não passamos `-c sandbox_mode=...`: a CLI do Orca não repassa argumentos ao Codex (veja a seção C do começo). Quando o revisor terminar, **o dono publica** o parecer que ele gravou:
+We do not pass `-c sandbox_mode=...`: the Orca CLI does not forward arguments to Codex (see section C at the start). When the reviewer finishes, **the owner publishes** the report it wrote:
 
 ```bash
-gh pr review "$PR" --repo <dono>/<produto> --comment --body-file "$WT/.review/pr-$PR.md"
+gh pr review "$PR" --repo <owner>/<product> --comment --body-file "$WT/.review/pr-$PR.md"
 ```
 
-O arquivo tem o formato fixo `REVIEW: APPROVED | CHANGES_REQUESTED`, `Reviewer: codex/<modelo>`, `Cycle: <n>` e os `Findings`. Tem que ser um **review** do PR (não comentário solto): o gate G3 escuta `pull_request_review`.
+The file has the fixed format `REVIEW: APPROVED | CHANGES_REQUESTED`, `Reviewer: codex/<model>`, `Cycle: <n>` and the `Findings`. It has to be a PR **review** (not a loose comment): gate G3 listens to `pull_request_review`.
 
-Ler o parecer: `orca agent list --worktree branch:t-05` (estado `done`) e `orca agent read <id>`; ou direto no PR: `gh pr view <n> --comments`.
+Read the report: `orca agent list --worktree branch:t-05` (state `done`) and `orca agent read <id>`; or directly on the PR: `gh pr view <n> --comments`.
 
-### Ciclos de correção (G6)
+### Fix cycles (G6)
 
-Cada volta ao construtor sobe o label da issue de `cycle:n-1` para `cycle:n`:
+Each return to the builder moves the issue label from `cycle:n-1` to `cycle:n`:
 
 ```bash
-gh issue edit "$N" --repo <dono>/<produto> --add-label cycle:1 --remove-label cycle:0
-gh issue edit "$N" --repo <dono>/<produto> --add-label cycle:2 --remove-label cycle:1
-gh issue edit "$N" --repo <dono>/<produto> --add-label cycle:3 --remove-label cycle:2
+gh issue edit "$N" --repo <owner>/<product> --add-label cycle:1 --remove-label cycle:0
+gh issue edit "$N" --repo <owner>/<product> --add-label cycle:2 --remove-label cycle:1
+gh issue edit "$N" --repo <owner>/<product> --add-label cycle:3 --remove-label cycle:2
 ```
 
-Depois de cada `CHANGES_REQUESTED`: (1) suba o label, (2) confira o medidor, (3) relance o construtor com o mesmo prompt do passo 5 trocando `Cycle: n` e acrescentando "Corrija os achados do review do PR #n" (use `gh pr view <n> --comments` para colar os achados), (4) relance o revisor numa sessão nova com `CYCLE` atualizado.
+After each `CHANGES_REQUESTED`: (1) move the label up, (2) check the meter, (3) relaunch the builder with the same prompt from step 5, changing `Cycle: n` and adding "Fix the review findings on PR #n" (use `gh pr view <n> --comments` to paste the findings), (4) relaunch the reviewer in a new session with `CYCLE` updated.
 
-**No 4º ciclo** (ou seja, o revisor pediu mudança com a issue já em `cycle:3`), pare e marque:
+**On the 4th cycle** (that is, the reviewer requested changes with the issue already at `cycle:3`), stop and mark it:
 
 ```bash
-gh issue edit "$N" --repo <dono>/<produto> --add-label needs-human --remove-label cycle:3
+gh issue edit "$N" --repo <owner>/<product> --add-label needs-human --remove-label cycle:3
 ```
 
-Não relance ninguém. O dono decide: reespecificar a tarefa (FRK4), subir o tier (uma tarefa que falha duas vezes sobe um tier, FR11) ou assumir.
+Do not relaunch anyone. The owner decides: respecify the task (FRK4), move up the tier (a task that fails twice moves up one tier, FR11) or take it over.
 
-### Depois do merge: registrar a concordância
+### After the merge: record the agreement
 
-Atualize `<produto>/.fabrica/levels.md` (e comite no produto):
+Update `<product>/.fabrica/levels.md` (and commit it in the product):
 
-- O dono **concordou** com o revisor (aprovou o que ele aprovou, ou pediu o que ele pediu): some 1 em `Concordâncias seguidas`. Chegando a 10, o dono decide se sobe ao nível 2 e registra no Histórico.
-- O dono **discordou** (o revisor aprovou algo que o dono recusou, ou o dono achou um erro que o revisor não viu): `Concordâncias seguidas: 0` e uma proposta de linha no `LEARNINGS.md` da fábrica (Pego por = `dono`; isso conta como falha do revisor). O agente nunca escreve no repositório da fábrica: o dono cola a linha e abre o PR lá.
-- Regressão em produção vinda de PR auto-aprovado: desce um nível, com uma linha no Histórico.
+- The owner **agreed** with the reviewer (approved what it approved, or requested what it requested): add 1 to `Agreements in a row`. At 10, the owner decides whether to move up to level 2 and records it in the History.
+- The owner **disagreed** (the reviewer approved something the owner refused, or the owner found an error the reviewer did not see): `Agreements in a row: 0` and a proposed row for the factory's `LEARNINGS.md` (Caught by = `owner`; it counts as a reviewer failure). The agent never writes to the factory repository: the owner pastes the row and opens the PR there.
+- A production regression from an auto-approved PR: move down one level, with a line in the History.
 
-### Inversão de papéis (FR10)
+### Role swap (FR10)
 
-No mês do Codex, **a cada 5ª tarefa** o Codex constrói e o Claude revisa. Conte as tarefas do mês:
+During the Codex month, **on every 5th task** Codex builds and Claude reviews. Count the month's tasks:
 
 ```bash
-gh pr list --repo <dono>/<produto> --state merged --search "merged:>=$(date +%Y-%m)-01" --json number | python -c "import json,sys; print(len(json.load(sys.stdin)))"
+gh pr list --repo <owner>/<product> --state merged --search "merged:>=$(date +%Y-%m)-01" --json number | python -c "import json,sys; print(len(json.load(sys.stdin)))"
 ```
 
-Se o total já mergeado for múltiplo de 4 (a próxima é a 5ª, 10ª...), inverta:
+If the total already merged is a multiple of 4 (the next one is the 5th, 10th...), swap:
 
-- Construtor: `orca agent launch --agent codex --worktree branch:t-xx --surface terminal --focus --prompt "$PROMPT"` com o `builder.md`. No PR vai `Builder: codex/<modelo>` (o prompt do `builder.md` manda preencher `<executor>/<modelo>`).
-- Revisor: `orca agent launch --agent claude --model <id da linha "Revisor, depois"> ...` com o `reviewer.md`, sessão nova.
-- Registre no LEARNINGS com `Builder: codex/...`. Como o construtor é o Codex, a confiança do passo C vale para o construtor e a regra "sem rede" também: o Codex comita no worktree, e **o dono faz o push e abre o PR** (`git -C <worktree> push -u origin t-xx` e `gh pr create --fill`, preenchendo `Builder: codex/<modelo>`).
+- Builder: `orca agent launch --agent codex --worktree branch:t-xx --surface terminal --focus --prompt "$PROMPT"` with `builder.md`. The PR has `Builder: codex/<model>` (the `builder.md` prompt says to fill in `<executor>/<model>`).
+- Reviewer: `orca agent launch --agent claude --model <id from the "Reviewer, afterwards" row> ...` with `reviewer.md`, new session.
+- Record it in LEARNINGS with `Builder: codex/...`. Since the builder is Codex, the trust from step C applies to the builder and so does the "no network" rule: Codex commits in the worktree, and **the owner pushes and opens the PR** (`git -C <worktree> push -u origin t-xx` and `gh pr create --fill`, filling in `Builder: codex/<model>`).
 
-## Nível 2: coordenador no Orca, auto-merge
+## Level 2: coordinator in Orca, auto-merge
 
-Pré-requisito: `.fabrica/levels.md` em nível 2 (10 concordâncias seguidas) e a decisão sobre o merge automático (abaixo).
+Prerequisite: `.fabrica/levels.md` at level 2 (10 agreements in a row) and the decision about automatic merging (below).
 
-### Quem faz o quê
+### Who does what
 
-| Passo | Quem |
+| Step | Who |
 |---|---|
-| Issue, worktree, construtor, revisor, ciclos | Coordenador (sessão principal do Orca, um chat Claude) |
-| Disparo do revisor | Coordenador, quando o construtor sinaliza `worker_done` |
-| Merge | Automático, se G1 a G4 verdes e label `level-2` (ver limitação) |
-| LEARNINGS | Revisor; dono revisa toda semana |
+| Issue, worktree, builder, reviewer, cycles | Coordinator (Orca's main session, a Claude chat) |
+| Launching the reviewer | Coordinator, when the builder signals `worker_done` |
+| Merge | Automatic, if G1 to G4 are green and the `level-2` label is present (see the limitation) |
+| LEARNINGS | Reviewer; the owner reviews every week |
 
-### Loop do coordenador
+### Coordinator loop
 
-Antes de tudo: `orca skills get orchestration` (o guia da versão instalada) e `orca skills get orchestration --reference references/coordinator-loop.md`. Em todos os comandos use `--environment local`.
+First of all: `orca skills get orchestration` (the guide for the installed version) and `orca skills get orchestration --reference references/coordinator-loop.md`. Use `--environment local` in every command.
 
-1. **Versão** (passo D) e **labels** (passo A).
-2. **Criar a issue**: `"$FABRICA" task-to-issue "$TASKS" "$ID" --repo <dono>/<produto>`.
-3. **Criar a Run e a tarefa no Orca** (o spec da tarefa vai num arquivo, para não depender de aspas):
+1. **Version** (step D) and **labels** (step A).
+2. **Create the issue**: `"$FABRICA" task-to-issue "$TASKS" "$ID" --repo <owner>/<product>`.
+3. **Create the Run and the task in Orca** (the task spec goes in a file, so it does not depend on quoting):
    ```bash
-   orca orchestration run-create --environment local --objective "T-05 do <produto>"
-   # gere o arquivo com o prompt do construtor (builder.md + bloco da tarefa), por exemplo:
-   { cat "$FAB/roles/builder.md"; printf '\n\n---\n# Tarefa (issue #%s, Cycle: 1)\n\n%s\n' "$N" "$TASK_BLOCK"; } > /tmp/t-05-build.md
-   orca orchestration task-create --environment local --spec-file /tmp/t-05-build.md --task-title "T-05 construir" --json
+   orca orchestration run-create --environment local --objective "T-05 of <product>"
+   # generate the file with the builder prompt (builder.md + task block), for example:
+   { cat "$FAB/roles/builder.md"; printf '\n\n---\n# Task (issue #%s, Cycle: 1)\n\n%s\n' "$N" "$TASK_BLOCK"; } > /tmp/t-05-build.md
+   orca orchestration task-create --environment local --spec-file /tmp/t-05-build.md --task-title "T-05 build" --json
    ```
-4. **Medidor (G6).** Antes de cada dispatch: **não há comando de CLI para o uso**; o coordenador pergunta ao dono no chat ("o medidor do Orca está abaixo de 80%?") e só segue com um "sim". Acima de ~80%, pausa.
-5. **Despachar o construtor.** Duas formas verificadas:
-   - Padrão do design: criar o worktree (`orca worktree create ... --name t-05 --branch t-05 --json`), um terminal com o agente (`orca agent launch --agent claude --worktree branch:t-05 --model <id>` e `orca terminal list --worktree branch:t-05` para o handle) e despachar:
+4. **Meter (G6).** Before each dispatch: **there is no CLI command for usage**; the coordinator asks the owner in the chat ("is Orca's meter below 80%?") and only continues with a "yes". Above ~80%, pause.
+5. **Dispatch the builder.** Two verified ways:
+   - Design default: create the worktree (`orca worktree create ... --name t-05 --branch t-05 --json`), a terminal with the agent (`orca agent launch --agent claude --worktree branch:t-05 --model <id>` and `orca terminal list --worktree branch:t-05` for the handle) and dispatch:
      ```bash
      orca orchestration dispatch --environment local --task <task_id> --to <handle> --json
      ```
-   - Atalho: `orca orchestration worker-start --environment local --task <task_id> --worktree new-top-level --repo path:<BASE>/<produto> --name t-05 --agent claude --model claude-sonnet-5-5 --json` (cria o worktree, o agente e o dispatch juntos).
-   Depois **termine o turno**: o Orca acorda o coordenador com a mensagem. Não faça polling.
-6. **Quando o construtor termina** (`worker_done`, com `--outcome succeeded|failed`) o coordenador é acordado. Ele lê com `orca orchestration check --environment local` (consome a caixa da Run) ou `orca orchestration inbox --run <run_id> --full` (reler o que já foi lido), e `orca orchestration worker-read --dispatch <dispatch_id>` para ver a saída. Se o construtor tiver dúvida, ele usa `orca orchestration ask`; o coordenador responde com `orca orchestration reply --id <msg_id> --body "..."`.
-7. **Despachar o revisor** (Codex, sessão nova, mesmo worktree): confira o medidor (passo 4), monte o prompt como no nível 1 e crie outra tarefa + dispatch, ou:
+   - Shortcut: `orca orchestration worker-start --environment local --task <task_id> --worktree new-top-level --repo path:<BASE>/<product> --name t-05 --agent claude --model claude-sonnet-5-5 --json` (creates the worktree, the agent and the dispatch together).
+   Then **end the turn**: Orca wakes the coordinator with the message. Do not poll.
+6. **When the builder finishes** (`worker_done`, with `--outcome succeeded|failed`) the coordinator is woken. It reads with `orca orchestration check --environment local` (consumes the Run's inbox) or `orca orchestration inbox --run <run_id> --full` (re-reads what was already read), and `orca orchestration worker-read --dispatch <dispatch_id>` to see the output. If the builder has a question, it uses `orca orchestration ask`; the coordinator answers with `orca orchestration reply --id <msg_id> --body "..."`.
+7. **Dispatch the reviewer** (Codex, new session, same worktree): check the meter (step 4), build the prompt as in level 1 and create another task + dispatch, or:
    ```bash
    orca orchestration worker-start --environment local --spec-file /tmp/t-05-review.md \
-     --worktree branch:t-05 --agent codex --task-title "T-05 revisar" --json
+     --worktree branch:t-05 --agent codex --task-title "T-05 review" --json
    ```
-   (`--worktree <seletor>` aceita `branch:t-05`; para `strong`, `--model gpt-6.3-astra --effort high`.) O revisor grava `.review/pr-<n>.md` e sinaliza `worker_done`; o coordenador publica com `gh pr review <n> --comment --body-file <worktree>/.review/pr-<n>.md`.
-8. **Ciclos.** Se `CHANGES_REQUESTED`: `gh issue edit "$N" --add-label cycle:n --remove-label cycle:n-1`, medidor, e `orca orchestration send --to dispatch:<id_do_construtor> --subject "corrigir review do PR #n" --body-file achados.md` (o construtor finalizado recebe como nova tarefa e responde com `worker_done`); depois novo revisor. Máximo de 3 ciclos. No 4º: `gh issue edit "$N" --add-label needs-human --remove-label cycle:3` e **pare** (marque a tarefa: `orca orchestration task-update --environment local --id <task_id> --status blocked --result needs-human`).
-9. **Merge** (veja a limitação). Com `level-2` na issue/PR e G1 a G4 verdes: `gh pr merge <n> --auto --squash`. Com dono delegado, este passo é **sempre** o passo 4 de "Dono delegado" (`merge-check` + merge amarrado ao SHA).
-10. **Registro:** como no nível 1, o dono atualiza `.fabrica/levels.md`; erro que o dono ou a produção pegar conta como falha do revisor. O dono audita 1 em 5 PRs aprovados mesmo no nível 2 (FRK1).
+   (`--worktree <selector>` accepts `branch:t-05`; for `strong`, `--model gpt-6.3-astra --effort high`.) The reviewer writes `.review/pr-<n>.md` and signals `worker_done`; the coordinator publishes it with `gh pr review <n> --comment --body-file <worktree>/.review/pr-<n>.md`.
+8. **Cycles.** If `CHANGES_REQUESTED`: `gh issue edit "$N" --add-label cycle:n --remove-label cycle:n-1`, meter, and `orca orchestration send --to dispatch:<builder_id> --subject "fix the review of PR #n" --body-file findings.md` (the finished builder receives it as a new task and answers with `worker_done`); then a new reviewer. Maximum of 3 cycles. On the 4th: `gh issue edit "$N" --add-label needs-human --remove-label cycle:3` and **stop** (mark the task: `orca orchestration task-update --environment local --id <task_id> --status blocked --result needs-human`).
+9. **Merge** (see the limitation). With `level-2` on the issue/PR and G1 to G4 green: `gh pr merge <n> --auto --squash`. With a delegated owner, this step is **always** step 4 of "Delegated owner" (`merge-check` + a merge tied to the SHA).
+10. **Record:** as in level 1, the owner updates `.fabrica/levels.md`; an error caught by the owner or by production counts as a reviewer failure. The owner audits 1 in 5 approved PRs even at level 2 (FRK1).
 
-### Limitação do merge automático (FQ7)
+### Automatic merge limitation (FQ7)
 
-No GitHub Free, repositório privado não tem proteção de branch nem auto-merge (FQ7). A saída adotada em 2026-12-15 é o dono delegado com `fabrica merge-check`, que funciona nos dois casos; o `app-financas` e a `fabrica` são públicos desde 2026-12-18. `gh pr merge --auto` existe na CLI (verificado no `--help`), mas só funciona onde o repositório permite auto-merge. Sem delegação e sem auto-merge, o coordenador deixa o PR pronto e o dono faz o merge.
+On GitHub Free, a private repository has no branch protection or auto-merge (FQ7). The way out adopted on 2026-12-15 is the delegated owner with `fabrica merge-check`, which works in both cases; `app-financas` and `fabrica` have been public since 2026-12-18. `gh pr merge --auto` exists in the CLI (checked in `--help`), but only works where the repository allows auto-merge. Without delegation and without auto-merge, the coordinator leaves the PR ready and the owner merges.
 
-## Dono delegado (FR12)
+## Delegated owner (FR12)
 
-Vale em qualquer nível, quando o `.fabrica/policy.toml` **da branch padrão** do produto diz `delegated_owner = true` (decisão do dono, com data no Histórico do `levels.md`). A sessão principal vira o coordenador e toma, **sem perguntar**, as decisões que nos níveis 0–2 são do dono. Gates, teto de ciclos e teto de uso **não mudam**. O resto do runbook também não: issue por `task-to-issue`, labels `cycle:n`, construtor pelo tier (`executors.md`), revisor numa sessão nova, publicar o parecer.
+Applies at any level, when `.fabrica/policy.toml` **on the product's default branch** says `delegated_owner = true` (the owner's decision, dated in the History of `levels.md`). The main session becomes the coordinator and makes, **without asking**, the decisions that belong to the owner at levels 0–2. Gates, the cycle cap and the usage cap **do not change**. Neither does the rest of the runbook: issue through `task-to-issue`, `cycle:n` labels, builder by tier (`executors.md`), reviewer in a new session, publishing the report.
 
-**Política.** O `.fabrica/policy.toml` (modelo em `templates/policy.toml`) é o que a máquina lê; o `levels.md` continua sendo o registro para pessoas. Toda mudança de política é decisão do dono e muda os dois arquivos no mesmo PR (com a linha no Histórico do `levels.md`); só o contador `Concordâncias seguidas` o coordenador atualiza sozinho (passo 6): `level` igual a `Nível atual`; `delegated_owner`; e, em `[checks]`, os nomes **exatos** dos check runs do CI que provam cada gate G1–G4 (G1 e G2 precisam rodar no CI do produto; sem eles, o merge delegado fica bloqueado).
+**Policy.** `.fabrica/policy.toml` (template in `templates/policy.toml`) is what the machine reads; `levels.md` remains the record for people. Every policy change is the owner's decision and changes both files in the same PR (with the line in the History of `levels.md`); only the `Agreements in a row` counter is updated by the coordinator alone (step 6): `level` equal to `Current level`; `delegated_owner`; and, in `[checks]`, the **exact** names of the CI check runs that prove each gate G1–G4 (G1 and G2 have to run in the product's CI; without them, the delegated merge stays blocked).
 
-**G3 no CI.** O `merge-check` exige que **todas** as execuções de cada check do commit estejam aprovadas (`skipped` também reprova). Por isso o check do G3 (`review`) só pode nascer **depois** do parecer: ele fica num workflow próprio, `templates/review-gate.yml`, disparado só por `pull_request_review`; o `pr-gates.yml` fica só com o `size`. Sequência esperada: abrir o PR ou fazer push → só `size` roda; publicar o parecer → `review` roda nesse commit; novo push → o commit novo fica sem `review` até o próximo parecer (o `merge-check` bloqueia). Se o revisor pedir mudança e depois aprovar **o mesmo commit**, a execução reprovada continua lá: faça um commit novo (o construtor corrige; sem correção, um commit vazio) e peça o parecer de novo. Nunca tire o G3 de `[checks]`.
+**G3 in CI.** `merge-check` requires **all** runs of each check on the commit to pass (`skipped` also fails). That is why the G3 check (`review`) may only be created **after** the report: it lives in its own workflow, `templates/review-gate.yml`, triggered only by `pull_request_review`; `pr-gates.yml` keeps only `size`. Expected sequence: open the PR or push → only `size` runs; publish the report → `review` runs on that commit; new push → the new commit has no `review` until the next report (`merge-check` blocks). If the reviewer requests changes and then approves **the same commit**, the failed run is still there: make a new commit (the builder fixes it; with nothing to fix, an empty commit) and ask for the report again. Never remove G3 from `[checks]`.
 
-**Registro.** Toda decisão delegada vira um comentário **antes** de ser executada, no PR ou, se ele ainda não existe, na issue. Se o comentário falhar, a decisão não é executada:
+**Record.** Every delegated decision becomes a comment **before** it is carried out, on the PR or, if it does not exist yet, on the issue. If the comment fails, the decision is not carried out:
 
 ```bash
-gh pr comment <n> --repo <dono>/<produto> --body "Decisão delegada: <decisão> — <motivo>"
-gh issue comment "$N" --repo <dono>/<produto> --body "Decisão delegada: <decisão> — <motivo>"   # sem PR ainda
+gh pr comment <n> --repo <owner>/<product> --body "Delegated decision: <decision> — <reason>"
+gh issue comment "$N" --repo <owner>/<product> --body "Delegated decision: <decision> — <reason>"   # no PR yet
 ```
 
-O que muda em cada passo:
+What changes in each step:
 
-1. **Revisão no nível 0.** O coordenador não revisa: lança o revisor como no nível 1 (sessão nova, executor ou modelo diferente do construtor) e publica o parecer.
-2. **Medidor (G6), por executor.** Antes de cada disparo **e antes de a sessão principal começar uma construção** (tarefa `strong`), leia o uso **da conta que vai rodar o trabalho**. Codex: o Orca usa um `CODEX_HOME` próprio (seção C2); confira que há **uma** pasta de conta e leia o registro mais recente dela:
+1. **Review at level 0.** The coordinator does not review: it launches the reviewer as in level 1 (new session, executor or model different from the builder) and publishes the report.
+2. **Meter (G6), per executor.** Before each launch **and before the main session starts a build** (`strong` task), read the usage **of the account that will run the work**. Codex: Orca uses its own `CODEX_HOME` (section C2); check that there is **one** account folder and read its most recent log:
    ```bash
-   CONTAS=$(ls -d "$APPDATA"/orca/codex-accounts/*/home); [ "$(echo "$CONTAS" | wc -l)" -eq 1 ] || echo "mais de uma conta: pare e confirme com o dono"
-   F=$(ls -t "$CONTAS"/sessions/*/*/*/*.jsonl | head -1)
+   ACCOUNTS=$(ls -d "$APPDATA"/orca/codex-accounts/*/home); [ "$(echo "$ACCOUNTS" | wc -l)" -eq 1 ] || echo "more than one account: stop and confirm with the owner"
+   F=$(ls -t "$ACCOUNTS"/sessions/*/*/*/*.jsonl | head -1)
    python - "$F" <<'EOF'
    import json, math, sys, time
    last = None
    for line in open(sys.argv[1], encoding="utf-8"):
        try:
            ev = json.loads(line)
-       except ValueError:  # linha ilegível (ex.: truncada): invalida a amostra anterior
+       except ValueError:  # unreadable line (e.g. truncated): invalidates the previous sample
            last = None
            continue
        p = ev.get("payload") if isinstance(ev, dict) else None
        if isinstance(p, dict) and p.get("type") == "token_count":
-           last = p.get("rate_limits")  # o MAIS RECENTE, mesmo se inválido
+           last = p.get("rate_limits")  # the MOST RECENT one, even if invalid
    now, ok = time.time(), True
    for name in ("primary", "secondary"):
        w = last.get(name) if isinstance(last, dict) else None
        u = w.get("used_percent") if isinstance(w, dict) else None
        if not (type(u) in (int, float) and math.isfinite(u) and u >= 0
-               and type(w.get("resets_at")) is int):  # bool, negativo e NaN não valem
-           sys.exit("sem leitura válida: pare e pergunte ao dono")
+               and type(w.get("resets_at")) is int):  # bool, negative and NaN do not count
+           sys.exit("no valid reading: stop and ask the owner")
        print(name, w["used_percent"], w["resets_at"])
        ok = ok and (w["used_percent"] < 80 or w["resets_at"] <= now)
-   sys.exit(0 if ok else "acima de 80%: não comece")
+   sys.exit(0 if ok else "above 80%: do not start")
    EOF
    ```
-   O script lê **só o evento de uso mais recente** (`token_count`) do registro mais recente: `primary` é a janela de 5 h, `secondary` a semanal, `used_percent` o uso e `resets_at` a renovação em segundos Unix (janela com `resets_at` já passado está renovada). Ele sai com erro se alguma janela está em 80% ou mais, ou se a leitura falha (evento sem `rate_limits`, janela nula ou campo de outro tipo); nesse caso, não use uma amostra anterior. Só comece com saída 0. **Sem leitura válida dessa conta** (mais de uma conta, arquivo ausente, script com erro de leitura) e no Claude, que não tem leitura (FQ2), inclusive para a própria sessão principal: pergunte ao dono se o medidor do Orca está abaixo de 80% e até quando a janela vale; a resposta vale até esse horário. Só o ciclo já em andamento pode terminar sem nova leitura (FR8).
-3. **Limite atingido.** Se um agente mostra "usage limit" ou "rate limit" (`orca terminal read --terminal <h>`), feche o terminal (`orca terminal close --terminal <h>`); no aviso "Switch to ...?" não troque o modelo do `executors.md`. Espere a renovação **da janela que limitou aquele executor** (Codex: o `resets_at` do passo 2; Claude: a confirmação do dono) num comando em segundo plano do coordenador, que acorda a sessão quando termina:
+   The script reads **only the most recent usage event** (`token_count`) of the most recent log: `primary` is the 5 h window, `secondary` the weekly one, `used_percent` the usage and `resets_at` the renewal in Unix seconds (a window whose `resets_at` has passed is renewed). It exits with an error if any window is at 80% or more, or if the reading fails (event without `rate_limits`, null window or a field of another type); in that case, do not use an earlier sample. Only start with exit code 0. **Without a valid reading for that account** (more than one account, missing file, script with a read error) and for Claude, which has no reading (FQ2), including for the main session itself: ask the owner whether Orca's meter is below 80% and until when the window lasts; the answer is valid until that time. Only a cycle already in progress may finish without a new reading (FR8).
+3. **Limit reached.** If an agent shows "usage limit" or "rate limit" (`orca terminal read --terminal <h>`), close the terminal (`orca terminal close --terminal <h>`); at the "Switch to ...?" prompt do not change the model from `executors.md`. Wait for the renewal **of the window that limited that executor** (Codex: the `resets_at` from step 2; Claude: the owner's confirmation) in a background command of the coordinator, which wakes the session when it ends:
    ```bash
    until [ "$(date +%s)" -ge <resets_at> ]; do sleep 60; done
    ```
-   Depois, refaça o passo 2 e retome a **mesma** tarefa no worktree que já existe, com o mesmo `Cycle:`:
-   - Níveis 0–1: `orca agent launch --agent <id> --worktree branch:<branch> ...` (nunca `--worktree new-top-level`).
-   - Nível 2: lance o agente no mesmo worktree, pegue o handle (`orca terminal list --worktree branch:<branch>`) e faça um novo dispatch da mesma tarefa, `orca orchestration dispatch --environment local --task <task_id> --to <novo handle> --json`; passe a acompanhar o `dispatch_id` novo.
-4. **Merge.** Em qualquer nível com delegação, inclusive no 2 (onde substitui o passo 9 do loop), quem confere é o `fabrica merge-check`. Ele lê a política **da branch padrão** pela API (nunca a do PR) e só imprime o SHA do head (código 0, e nada mais no stdout) se: `delegated_owner = true`; no nível 2, o PR tem o label `level-2`; o review cruzado (G3) aprova esse mesmo commit, com o head e o corpo do PR iguais antes e depois da leitura dos reviews; e **cada** nome de `[checks]` aparece aprovado (`completed`/`success`) em **todas** as execuções desse commit. Bloqueio dá 1; falha de leitura dá 2. As mensagens são fixas e nunca repetem valores lidos.
+   Then redo step 2 and resume the **same** task in the existing worktree, with the same `Cycle:`:
+   - Levels 0–1: `orca agent launch --agent <id> --worktree branch:<branch> ...` (never `--worktree new-top-level`).
+   - Level 2: launch the agent in the same worktree, get the handle (`orca terminal list --worktree branch:<branch>`) and dispatch the same task again, `orca orchestration dispatch --environment local --task <task_id> --to <new handle> --json`; from then on follow the new `dispatch_id`.
+4. **Merge.** At any level with delegation, including 2 (where it replaces step 9 of the loop), `fabrica merge-check` does the checking. It reads the policy **from the default branch** through the API (never the PR's) and only prints the head SHA (exit code 0, and nothing else on stdout) if: `delegated_owner = true`; at level 2, the PR has the `level-2` label; the cross review (G3) approves that same commit, with the PR's head and body equal before and after reading the reviews; and **every** name in `[checks]` passes (`completed`/`success`) in **all** runs on that commit. A block returns 1; a read failure returns 2. The messages are fixed and never repeat values read.
    ```bash
-   R=<dono>/<produto>; PR=<n>
+   R=<owner>/<product>; PR=<n>
    SHA=$("$FABRICA" merge-check --repo "$R" --pr "$PR") \
-   && gh pr comment "$PR" --repo "$R" --body "Decisão delegada: merge — merge-check aprovou G1-G4 e o review em $SHA" \
+   && gh pr comment "$PR" --repo "$R" --body "Delegated decision: merge — merge-check approved G1-G4 and the review at $SHA" \
    && gh pr merge "$PR" --repo "$R" --merge --match-head-commit "$SHA"
    ```
-   Se qualquer passo falhar, nada é mergeado: corrija a causa e rode o bloco de novo. PR empilhado: antes de apagar o branch base, `gh pr edit <próximo> --base main`.
-5. **Ciclos.** Com delegação, o label acompanha o `Cycle:` do PR: passe a issue de `cycle:0` para `cycle:1` **antes** da 1ª construção e suba um a cada `CHANGES_REQUESTED`, antes de relançar o construtor. Depois do 2º `CHANGES_REQUESTED`, se o construtor errou o que a spec já diz, o coordenador pode subir o tier para o 3º ciclo (registre a decisão; a contagem segue). **No 3º `CHANGES_REQUESTED`** (a issue já em `cycle:3`), não relance ninguém: são no máximo três construções e três revisões (FR8). Registre e bloqueie, nesta ordem, parando se o registro falhar:
+   If any step fails, nothing is merged: fix the cause and run the block again. Stacked PR: before deleting the base branch, `gh pr edit <next> --base main`.
+5. **Cycles.** With delegation, the label follows the PR's `Cycle:`: move the issue from `cycle:0` to `cycle:1` **before** the 1st build and move up one on each `CHANGES_REQUESTED`, before relaunching the builder. After the 2nd `CHANGES_REQUESTED`, if the builder got wrong something the spec already says, the coordinator may move up the tier for the 3rd cycle (record the decision; the count continues). **On the 3rd `CHANGES_REQUESTED`** (the issue already at `cycle:3`), do not relaunch anyone: the maximum is three builds and three reviews (FR8). Record and block, in this order, stopping if the record fails:
    ```bash
-   gh pr comment "$PR" --repo "$R" --body "Decisão delegada: reespecificar — <motivo>" \
+   gh pr comment "$PR" --repo "$R" --body "Delegated decision: respecify — <reason>" \
    && gh issue edit "$N" --repo "$R" --add-label needs-human \
-   && if [ "<nível>" = 2 ]; then orca orchestration task-update --environment local --id <task_id> --status blocked --result needs-human; fi
+   && if [ "<level>" = 2 ]; then orca orchestration task-update --environment local --id <task_id> --status blocked --result needs-human; fi
    ```
-   A única decisão delegada é reespecificar: uma tarefa nova no `tasks.md` (`<ID>` novo, issue nova, contagem própria), com os achados como requisitos, revisada como qualquer PR; quando ela entra, feche o PR antigo com `Decisão delegada: reespecificado em <nova tarefa>`. Nunca há merge sem `REVIEW: APPROVED`. Achados `[minor]` de um review aprovado viram uma issue de acompanhamento, sem mexer no PR aprovado.
-6. **Depois do merge.** O coordenador atualiza o `levels.md` (concordância quando seguiu o revisor) e propõe as linhas do LEARNINGS; mudanças na fábrica seguem o fluxo normal da fábrica (tarefa, issue, revisor).
-7. **Continua com o dono:** segredos e dados reais (FNF1, FNF2, FF2-7), subir de nível, gastos novos e mudar a delegação ou o `policy.toml`. A cada 5 PRs mergeados por delegação, o coordenador lista os números no chat para a auditoria do dono (FRK1); se o dono discordar, `delegated_owner = false` e `Concordâncias seguidas: 0`.
+   The only delegated decision is to respecify: a new task in `tasks.md` (new `<ID>`, new issue, its own count), with the findings as requirements, reviewed like any PR; when it goes in, close the old PR with `Delegated decision: respecified in <new task>`. There is never a merge without `REVIEW: APPROVED`. `[minor]` findings from an approved review become a follow-up issue, without touching the approved PR.
+6. **After the merge.** The coordinator updates `levels.md` (an agreement when it followed the reviewer) and proposes the LEARNINGS rows; changes to the factory follow the factory's normal flow (task, issue, reviewer).
+7. **Still with the owner:** secrets and real data (FNF1, FNF2, FF2-7), moving up a level, new spending and changing the delegation or `policy.toml`. Every 5 PRs merged by delegation, the coordinator lists the numbers in the chat for the owner's audit (FRK1); if the owner disagrees, `delegated_owner = false` and `Agreements in a row: 0`.
 
-## Rotina semanal: LEARNINGS (F-T11)
+## Weekly routine: LEARNINGS (F-T11)
 
-Uma vez por semana, na pasta da fábrica, em cada produto:
+Once a week, in the factory folder, for each product:
 
 ```bash
-"$FABRICA" collect-learnings --repo <dono>/<produto> --since YYYY-MM-DD
+"$FABRICA" collect-learnings --repo <owner>/<product> --since YYYY-MM-DD
 ```
 
-O comando só **imprime** as linhas propostas (não escreve em arquivo nenhum). O dono revisa, cola as linhas em `learnings/AAAA-MM.md` e abre um PR na fábrica; se passar de 400 linhas, divide em lotes (G4). No `LEARNINGS.md` entram só a síntese e o que escapou do revisor ou mudou o processo (FR9). Tipo recorrente (3 ou mais) vira item do `checklists/review.md` ou regra automática. No fim do mês do Codex: resumo no topo do `LEARNINGS.md` e a decisão de FQ3 em ADR.
+The command only **prints** the proposed rows (it writes to no file). The owner reviews them, pastes them into `learnings/YYYY-MM.md` and opens a PR in the factory; if it goes over 400 lines, split it into batches (G4). Only the synthesis and what escaped the reviewer or changed the process go into `LEARNINGS.md` (FR9). A recurring type (3 or more) becomes an item in `checklists/review.md` or an automatic rule. At the end of the Codex month: a summary at the top of `LEARNINGS.md` and the FQ3 decision in an ADR.
 
-## Referência rápida
+## Quick reference
 
-Cada comando usado acima, com o resultado da verificação nesta máquina (2026-12-13). Coluna "Origem": o `--help` (ou execução) de onde a sintaxe foi copiada.
+Every command used above, with the result of checking it on this machine (2026-12-13). "Source" column: the `--help` (or run) the syntax was copied from.
 
-| Comando | Status | Origem |
+| Command | Status | Source |
 |---|---|---|
-| `orca agent-context` | ✅ verificado | executado; é o esquema de comandos |
-| `orca status` | ✅ verificado | `orca status --help` e execução (sem campo de uso/limite) |
-| `orca agent installed` | ✅ verificado | `orca agent installed --help` (ids: `claude`, `codex`, `copilot`) |
-| `orca agent models --agent <id>` | ✅ verificado | `orca agent models --help` e execução |
-| `orca repo list` | ✅ verificado | `orca repo list --help` e execução |
-| `orca repo add --path <caminho>` | ✅ verificado | `orca repo add --help` |
-| `orca worktree list` | ✅ verificado | `orca worktree list --help` e execução |
-| `orca worktree show --worktree <seletor> --json` | ✅ verificado | `orca worktree show --help` |
-| `orca worktree create --repo path:<p> --name <n> --branch <b> --base-branch main --issue <n> --no-parent --json` | ✅ verificado | `orca worktree create --help` |
-| `orca worktree create ... --agent <id> --model <id> --prompt <texto>` | ✅ verificado | `orca worktree create --help` |
-| `orca agent launch --agent <id> --worktree <seletor> --model <id> --effort <nível> --surface terminal --focus --prompt <texto> --json` | ✅ verificado | `orca agent launch --help` |
-| `orca agent list --worktree <seletor> [--state ...]` | ✅ verificado | `orca agent list --help` |
-| `orca agent read <id>` | ✅ verificado | `orca agent read --help` |
-| `orca terminal list --worktree <seletor>` | ✅ verificado | `orca terminal list --help` |
-| `orca terminal wait --terminal <handle> --for tui-idle` | ✅ verificado | `orca terminal wait --help` |
-| `orca skills get orchestration [--reference ...]` | ✅ verificado | executado (`orca skills get orchestration`) |
-| `orca orchestration run-create --objective <texto>` | ✅ verificado | `orca orchestration run-create --help` |
-| `orca orchestration task-create --spec-file <arquivo> --task-title <t>` | ✅ verificado | `orca orchestration task-create --help` |
-| `orca orchestration task-update --id <id> --status <s> --result <t>` | ✅ verificado | `orca orchestration task-update --help` |
-| `orca orchestration dispatch --task <id> --to <handle>` | ✅ verificado | `orca orchestration dispatch --help` |
-| `orca orchestration worker-start --spec-file ... --worktree ... --agent ...` | ✅ verificado | `orca orchestration worker-start --help` |
-| `orca orchestration worker-read --dispatch <id>` | ✅ verificado | `orca orchestration worker-read --help` |
-| `orca orchestration check` | ✅ verificado | `orca orchestration check --help` |
-| `orca orchestration inbox --run <id> --full` | ✅ verificado | `orca orchestration inbox --help` |
-| `orca orchestration send --to dispatch:<id> --subject ... --body-file ...` | ✅ verificado | `orca orchestration send --help` |
-| `orca orchestration ask` / `reply --id <msg>` | ✅ verificado | `orca orchestration ask --help`, `reply --help` |
-| `gh label create <nome> --color --description --force` | ✅ verificado | `gh label create --help` |
-| `gh issue edit <n> --add-label --remove-label` | ✅ verificado | `gh issue edit --help` |
-| `gh pr review <n> --comment --body-file <arquivo>` | ✅ verificado | `gh pr review --help` |
-| `gh pr diff <n>` | ✅ verificado | `gh pr diff --help` |
-| `gh pr list --state merged --search ... --json number` | ✅ verificado | `gh pr list --help` |
-| `gh pr merge <n> --auto --squash` | ✅ verificado | `gh pr merge --help` (depende do plano do GitHub, FQ7) |
-| `git -C "$FAB" describe --tags` | ✅ verificado | executado |
-| `fabrica task-to-issue TASKS_MD ID [--repo] [--dry-run]` | ✅ verificado | `fabrica task-to-issue --help` |
-| `fabrica collect-learnings --repo --since` | ✅ verificado | `fabrica collect-learnings --help` |
-| Argumentos extras ao agente (`-c sandbox_mode=...`, `-c approval_policy=...`) | ❌ não suportado | `orca agent launch --help` e `orca worktree create --help` não têm flag para isso |
-| Prompt inicial lido de arquivo (`--prompt-file`) | ❌ não suportado | `orca agent launch --help`: só `--prompt <text>` |
-| Medidor de uso/limite da assinatura por CLI | ❌ não suportado | `orca status --help`, `orca agent-context`, `orca account list --help`: sem campo de uso; ver o medidor na interface do Orca (não há comando de CLI) |
-| Merge automático em repositório privado no GitHub Free | ❌ não suportado | limitação do plano (FQ7), não do Orca |
+| `orca agent-context` | ✅ verified | run; it is the command schema |
+| `orca status` | ✅ verified | `orca status --help` and a run (no usage/limit field) |
+| `orca agent installed` | ✅ verified | `orca agent installed --help` (ids: `claude`, `codex`, `copilot`) |
+| `orca agent models --agent <id>` | ✅ verified | `orca agent models --help` and a run |
+| `orca repo list` | ✅ verified | `orca repo list --help` and a run |
+| `orca repo add --path <path>` | ✅ verified | `orca repo add --help` |
+| `orca worktree list` | ✅ verified | `orca worktree list --help` and a run |
+| `orca worktree show --worktree <selector> --json` | ✅ verified | `orca worktree show --help` |
+| `orca worktree create --repo path:<p> --name <n> --branch <b> --base-branch main --issue <n> --no-parent --json` | ✅ verified | `orca worktree create --help` |
+| `orca worktree create ... --agent <id> --model <id> --prompt <text>` | ✅ verified | `orca worktree create --help` |
+| `orca agent launch --agent <id> --worktree <selector> --model <id> --effort <level> --surface terminal --focus --prompt <text> --json` | ✅ verified | `orca agent launch --help` |
+| `orca agent list --worktree <selector> [--state ...]` | ✅ verified | `orca agent list --help` |
+| `orca agent read <id>` | ✅ verified | `orca agent read --help` |
+| `orca terminal list --worktree <selector>` | ✅ verified | `orca terminal list --help` |
+| `orca terminal wait --terminal <handle> --for tui-idle` | ✅ verified | `orca terminal wait --help` |
+| `orca skills get orchestration [--reference ...]` | ✅ verified | run (`orca skills get orchestration`) |
+| `orca orchestration run-create --objective <text>` | ✅ verified | `orca orchestration run-create --help` |
+| `orca orchestration task-create --spec-file <file> --task-title <t>` | ✅ verified | `orca orchestration task-create --help` |
+| `orca orchestration task-update --id <id> --status <s> --result <t>` | ✅ verified | `orca orchestration task-update --help` |
+| `orca orchestration dispatch --task <id> --to <handle>` | ✅ verified | `orca orchestration dispatch --help` |
+| `orca orchestration worker-start --spec-file ... --worktree ... --agent ...` | ✅ verified | `orca orchestration worker-start --help` |
+| `orca orchestration worker-read --dispatch <id>` | ✅ verified | `orca orchestration worker-read --help` |
+| `orca orchestration check` | ✅ verified | `orca orchestration check --help` |
+| `orca orchestration inbox --run <id> --full` | ✅ verified | `orca orchestration inbox --help` |
+| `orca orchestration send --to dispatch:<id> --subject ... --body-file ...` | ✅ verified | `orca orchestration send --help` |
+| `orca orchestration ask` / `reply --id <msg>` | ✅ verified | `orca orchestration ask --help`, `reply --help` |
+| `gh label create <name> --color --description --force` | ✅ verified | `gh label create --help` |
+| `gh issue edit <n> --add-label --remove-label` | ✅ verified | `gh issue edit --help` |
+| `gh pr review <n> --comment --body-file <file>` | ✅ verified | `gh pr review --help` |
+| `gh pr diff <n>` | ✅ verified | `gh pr diff --help` |
+| `gh pr list --state merged --search ... --json number` | ✅ verified | `gh pr list --help` |
+| `gh pr merge <n> --auto --squash` | ✅ verified | `gh pr merge --help` (depends on the GitHub plan, FQ7) |
+| `git -C "$FAB" describe --tags` | ✅ verified | run |
+| `fabrica task-to-issue TASKS_MD ID [--repo] [--dry-run]` | ✅ verified | `fabrica task-to-issue --help` |
+| `fabrica collect-learnings --repo --since` | ✅ verified | `fabrica collect-learnings --help` |
+| Extra agent arguments (`-c sandbox_mode=...`, `-c approval_policy=...`) | ❌ not supported | `orca agent launch --help` and `orca worktree create --help` have no flag for it |
+| Initial prompt read from a file (`--prompt-file`) | ❌ not supported | `orca agent launch --help`: only `--prompt <text>` |
+| Subscription usage/limit meter through the CLI | ❌ not supported | `orca status --help`, `orca agent-context`, `orca account list --help`: no usage field; see the meter in Orca's interface (there is no CLI command) |
+| Automatic merge on a private repository on GitHub Free | ❌ not supported | plan limitation (FQ7), not Orca's |

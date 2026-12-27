@@ -1,17 +1,17 @@
 <!-- fabrica: vX.Y.Z -->
-# Nível de autonomia deste produto
+# Autonomy level of this product
 
-Nível atual: 0
+Current level: 0
 
-## Histórico
+## History
 
-| Data | De | Para | Motivo |
+| Date | From | To | Reason |
 |---|---|---|---|
 
-## Concordâncias seguidas
+## Agreements in a row
 
-Concordâncias seguidas: 0
+Agreements in a row: 0
 
-Conta os PRs seguidos em que o dono concordou com o revisor. Zera a cada discordância. Chegando a 10, o dono pode decidir subir ao nível 2. Regressão em produção vinda de PR auto-aprovado desce um nível, com uma linha no histórico.
+Counts the PRs in a row where the owner agreed with the reviewer. It resets on every disagreement. At 10, the owner may decide to move up to level 2. A production regression from an auto-approved PR moves down one level, with a line in the history.
 
-O `.fabrica/policy.toml` (modelo em `templates/policy.toml` da fábrica) é a parte que a máquina lê: nível, dono delegado (FR12) e os checks que provam G1–G4. Ele muda junto com este arquivo, por decisão do dono. Com `delegated_owner = true`, um PR mergeado por delegação em que o coordenador seguiu o revisor soma 1 em `Concordâncias seguidas`; se o dono discordar na auditoria (1 em 5 PRs), o contador volta a 0 e a delegação é desligada.
+`.fabrica/policy.toml` (template in the factory's `templates/policy.toml`) is the part the machine reads: level, delegated owner (FR12) and the checks that prove G1–G4. It changes together with this file, by decision of the owner. With `delegated_owner = true`, a PR merged by delegation where the coordinator followed the reviewer adds 1 to `Agreements in a row`; if the owner disagrees in the audit (1 in 5 PRs), the counter goes back to 0 and delegation is turned off.

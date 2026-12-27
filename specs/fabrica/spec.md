@@ -1,149 +1,149 @@
-# Fábrica de software com agentes — Spec
+# Software factory with agents — Spec
 
-> Fase 2 (Requisitos) do SDD. Documento agnóstico de ferramenta sempre que possível: os **papéis** são fixos, os **executores** (Claude Code, Codex etc.) são trocáveis.
-> Origem: brainstorm de 13/12/2026, decisões D3, D6, D7, D8.
-> Repositório próprio (`fabrica`), separado dos produtos. Primeiro produto atendido: repositório `app-financas` (`specs/app-financas/spec.md`).
-> Outros projetos do dono (`linkedin-job-agent`, `roadmap-site`) só adotam a fábrica depois que ela estiver estável no nível 1.
+> SDD Phase 2 (Requirements). Tool-agnostic wherever possible: the **roles** are fixed, the **executors** (Claude Code, Codex etc.) can be swapped.
+> Origin: brainstorm of 2026-12-13, decisions D3, D6, D7, D8.
+> Its own repository (`fabrica`), separate from the products. First product served: the `app-financas` repository (`specs/app-financas/spec.md`).
+> The owner's other projects (`linkedin-job-agent`, `roadmap-site`) only adopt the factory once it is stable at level 1.
 
-## Problema
+## Problem
 
-O app de finanças precisa ser construído com pouco tempo humano e sem custo além das assinaturas já existentes (Claude, ChatGPT/Codex por 1 mês). Agentes de IA escrevem código bem, mas sozinhos erram de formas previsíveis (escopo que escapa, testes fracos, loops que queimam crédito). Sem um processo, ou o humano revisa tudo e vira gargalo, ou os erros entram no código.
+The finance app has to be built with little human time and no cost beyond the existing subscriptions (Claude, ChatGPT/Codex for 1 month). AI agents write code well, but on their own they fail in predictable ways (scope creep, weak tests, loops that burn credit). Without a process, either the human reviews everything and becomes the bottleneck, or the errors get into the code.
 
-## Objetivo e métrica de sucesso
+## Goal and success metric
 
-**Objetivo**: uma linha de produção em que agentes executam a maior parte do desenvolvimento, com a autonomia ligada **por níveis** e com o humano substituído por **gates automáticos**, nunca simplesmente removido (D6).
+**Goal**: a production line where agents carry out most of the development, with autonomy switched on **by levels** and with the human replaced by **automatic gates**, never simply removed (D6).
 
-**Princípio**: o app guia a fábrica. A fábrica só ganha uma peça (papel, automação, gate) quando o app precisa dela.
+**Principle**: the app drives the factory. The factory only gains a piece (role, automation, gate) when the app needs it.
 
-**Métricas**:
-- **FM1**: ≥ **70%** das tarefas do `tasks.md` do app viram PR feito por agente, com o humano só revisando ou aprovando.
-- **FM2**: **custo zero** além das assinaturas: nenhuma API paga e nenhum serviço pago.
-- **FM3**: **zero incidentes** de agente lendo dado financeiro real ou segredo.
-- **FM4**: no máximo 3 ciclos construir→revisar por tarefa em média. Tarefas que estouram isso indicam tarefa mal especificada.
+**Metrics**:
+- **FM1**: ≥ **70%** of the tasks in the app's `tasks.md` become a PR made by an agent, with the human only reviewing or approving.
+- **FM2**: **zero cost** beyond the subscriptions: no paid API and no paid service.
+- **FM3**: **zero incidents** of an agent reading real financial data or a secret.
+- **FM4**: at most 3 build→review cycles per task on average. Tasks that go over this point to a badly specified task.
 
-**Resultado parcial (2026-12-24, `app-financas`):** sem API paga (FM2) e média de 1,83 ciclo por PR mergeado (FM4). A FM1 ainda não foi medida: ela conta tarefas do `tasks.md`, e o número disponível é de PRs (os 133 mergeados têm um agente como construtor). Detalhe no `LEARNINGS.md`.
+**Partial result (2026-12-24, `app-financas`):** no paid API (FM2) and an average of 1.83 cycles per merged PR (FM4). FM1 has not been measured yet: it counts tasks in `tasks.md`, and the number available is of PRs (the 133 merged ones have an agent as the builder). Details in `LEARNINGS.md`.
 
-## Fora de escopo (por enquanto)
+## Out of scope (for now)
 
-- Nível 3 (nuvem, disparado por evento sem o PC ligado). Só entra se o app precisar.
-- Ferramentas que exigem API paga ou que não usam a assinatura oficial (OpenCode com Claude, OpenHands, OpenClaw).
-- Plugins que burlam restrições de assinatura (violam termos).
-- Bot de planejamento que escreve specs sozinho. Decidir o que construir é sempre humano.
+- Level 3 (cloud, triggered by events without the PC on). It only comes in if the app needs it.
+- Tools that require a paid API or do not use the official subscription (OpenCode with Claude, OpenHands, OpenClaw).
+- Plugins that bypass subscription restrictions (they violate the terms).
+- A planning bot that writes specs on its own. Deciding what to build is always human.
 
-## Papéis
+## Roles
 
-| Papel | Responsabilidade | Executor atual | Executor substituto |
+| Role | Responsibility | Current executor | Substitute executor |
 |---|---|---|---|
-| **Humano (dono)** | Escreve e aprova specs, guarda os segredos, decide merges nos níveis 0–1, lê o resumo no nível 3 | Dono | — |
-| **Construtor** | Pega uma tarefa, implementa num worktree isolado, escreve testes e abre o PR | Claude Code | Codex (alternado) |
-| **Revisor** | Lê o diff contra o critério de pronto, os ADRs e o checklist de review. Aprova ou pede mudança | Codex (mês grátis) | Claude Code em sessão separada, com contexto limpo e modelo diferente do construtor. Opcional: OpenCode com modelo gratuito |
-| **Gates** | Verificações automáticas e determinísticas que bloqueiam o merge | CI | — |
+| **Human (owner)** | Writes and approves specs, keeps the secrets, decides merges at levels 0–1, reads the summary at level 3 | Owner | — |
+| **Builder** | Takes a task, implements it in an isolated worktree, writes tests and opens the PR | Claude Code | Codex (alternating) |
+| **Reviewer** | Reads the diff against the done criterion, the ADRs and the review checklist. Approves or requests changes | Codex (free month) | Claude Code in a separate session, with clean context and a model different from the builder's. Optional: OpenCode with a free model |
+| **Gates** | Automatic, deterministic checks that block the merge | CI | — |
 
-## Requisitos funcionais
+## Functional requirements
 
-**FR1 — Fila de tarefas**
-Como dono, quero que as tarefas venham do `tasks.md` e sejam rastreadas como issues para acompanhar e, no futuro, disparar por evento.
-- **Dado** uma tarefa do `tasks.md` pronta para execução, **quando** ela entra em execução, **então** existe uma issue no GitHub ligada a ela (ID da tarefa no título) e o `tasks.md` continua sendo a fonte da verdade.
-- **Dado** um PR, **quando** ele é aberto, **então** referencia a issue e o ID da tarefa.
+**FR1 — Task queue**
+As the owner, I want tasks to come from `tasks.md` and be tracked as issues, so I can follow them and, in the future, trigger them by event.
+- **Given** a task in `tasks.md` that is ready to run, **when** it starts running, **then** there is a GitHub issue linked to it (task ID in the title) and `tasks.md` remains the source of truth.
+- **Given** a PR, **when** it is opened, **then** it references the issue and the task ID.
 
-**FR2 — Isolamento por tarefa**
-Como dono, quero que cada tarefa rode num worktree/branch próprio para agentes em paralelo não se atrapalharem.
-- **Dado** duas tarefas marcadas como paralelas, **quando** executadas ao mesmo tempo, **então** cada uma tem worktree e branch próprios, e uma não altera arquivos da outra.
+**FR2 — Isolation per task**
+As the owner, I want each task to run in its own worktree/branch so that parallel agents do not get in each other's way.
+- **Given** two tasks marked as parallel, **when** they run at the same time, **then** each has its own worktree and branch, and neither changes the other's files.
 
-**FR3 — Construtor**
-- **Dado** uma tarefa, **quando** o construtor a executa, **então** altera só os arquivos listados na tarefa, segue os ADRs citados e roda o teste de "pronto" antes de abrir o PR.
-- **Dado** que a tarefa é ambígua, **quando** o construtor percebe isso, **então** para e reporta a dúvida, em vez de adivinhar.
+**FR3 — Builder**
+- **Given** a task, **when** the builder runs it, **then** it changes only the files listed in the task, follows the ADRs cited and runs the "done" test before opening the PR.
+- **Given** an ambiguous task, **when** the builder notices it, **then** it stops and reports the question instead of guessing.
 
-**FR4 — Revisor independente**
-- **Dado** um PR, **quando** ele é revisado, **então** o revisor é um executor ou modelo **diferente** do construtor e usa o `factory/roles/reviewer.md` e o checklist do repositório.
-- **Dado** o parecer do revisor, **quando** há pedido de mudança, **então** o construtor corrige e o ciclo se repete até aprovação e gates verdes.
+**FR4 — Independent reviewer**
+- **Given** a PR, **when** it is reviewed, **then** the reviewer is an executor or model **different** from the builder and uses `factory/roles/reviewer.md` and the repository's checklist.
+- **Given** the reviewer's report, **when** changes are requested, **then** the builder fixes them and the cycle repeats until approval and green gates.
 
-**FR5 — Papéis independentes de ferramenta**
-- **Dado** os papéis, **quando** um executor sai (ex.: fim do mês do Codex), **então** trocar o executor exige só mudar qual CLI abre no Orca. Prompts, checklists e critérios ficam em `factory/` no repositório.
+**FR5 — Tool-independent roles**
+- **Given** the roles, **when** an executor leaves (e.g. the end of the Codex month), **then** replacing it only requires changing which CLI opens in Orca. Prompts, checklists and criteria stay in `factory/` in the repository.
 
-**FR6 — Níveis de autonomia**
-Como dono, quero ligar a autonomia por níveis, com critério objetivo para subir.
+**FR6 — Autonomy levels**
+As the owner, I want to switch on autonomy by levels, with an objective criterion for moving up.
 
-| Nível | Quem dispara | Quem revisa | Quem dá merge | Critério para subir |
+| Level | Who triggers | Who reviews | Who merges | Criterion to move up |
 |---|---|---|---|---|
-| 0 — Estudo | Dono, no Orca | Dono | Dono | Entender o fluxo e as falhas típicas (documentadas no LEARNINGS) |
-| 1 — Bot revisa bot | Dono | Revisor | Dono | **10 PRs seguidos** sem o dono discordar do revisor |
-| 2 — Auto-merge | Fila/evento | Revisor + gates | Automático se tudo verde | Todos os gates de FR7 ativos e estáveis + rollback testado |
-| 3 — Autônomo | Tarefas geradas da spec aprovada | Revisor + gates | Automático | Dono só lê resumo periódico |
+| 0 — Study | Owner, in Orca | Owner | Owner | Understand the flow and the typical failures (documented in LEARNINGS) |
+| 1 — Bot reviews bot | Owner | Reviewer | Owner | **10 PRs in a row** without the owner disagreeing with the reviewer |
+| 2 — Auto-merge | Queue/event | Reviewer + gates | Automatic if everything is green | All FR7 gates active and stable + rollback tested |
+| 3 — Autonomous | Tasks generated from the approved spec | Reviewer + gates | Automatic | Owner only reads a periodic summary |
 
-- **Dado** um nível, **quando** o critério de subida é atingido, **então** a subida é decisão registrada do dono (não automática).
-- **Dado** uma regressão (bug em produção vindo de PR auto-aprovado), **quando** detectada, **então** a fábrica desce um nível até a causa virar gate ou checklist.
+- **Given** a level, **when** the criterion to move up is met, **then** moving up is a recorded decision of the owner (not automatic).
+- **Given** a regression (a production bug from an auto-approved PR), **when** it is detected, **then** the factory moves down one level until the cause becomes a gate or a checklist item.
 
-**FR12 — Dono delegado**
-Como dono, quero poder delegar as minhas decisões do dia a dia à sessão principal, para a fábrica andar sem eu aprovar cada passo, **sem afrouxar gates nem limites**.
-- **Dado** um produto com `delegated_owner = true` no `.fabrica/policy.toml` da branch padrão (decisão registrada do dono, com data no `levels.md`), **quando** o fluxo pede uma decisão do dono, **então** a sessão principal (coordenador) decide em nome dele e registra **cada** decisão com o prefixo `Decisão delegada:` no PR (ou na issue, se o PR ainda não existe), antes de executá-la; se o registro falhar, não executa.
-- **Dado** a delegação, **quando** um PR tem `REVIEW: APPROVED` no commit atual, **então** o coordenador só faz o merge (merge commit, amarrado ao commit conferido com `--match-head-commit`) depois de o `fabrica merge-check` aprovar esse commit: política lida da branch padrão (nunca do PR), em TOML estrito; cada check listado em `[checks]` para G1–G4 aprovado em todas as execuções do commit (G1 e G2 rodam no CI do produto; sem eles, bloqueia); head e corpo do PR inalterados durante a conferência; no nível 2, o label `level-2`. Sem essas condições não há merge, nem por delegação.
-- **Dado** a delegação, **quando** o fluxo pede que o dono revise (nível 0), **então** o coordenador lança um revisor independente (sessão nova, executor ou modelo diferente do construtor, FR4) e publica o parecer; ele nunca revisa o que construiu.
-- **Dado** a delegação, **quando** o 2º ciclo termina sem aprovação e o construtor errou o que a spec já diz, **então** o coordenador pode subir o tier (FR11) para o 3º ciclo, sem zerar a contagem. **Quando** a 3ª revisão pede mudança (FR8), a tarefa fica em `needs-human`; a única decisão delegada é **reespecificar** (FRK4): uma tarefa nova no `tasks.md`, com os achados como requisitos e contagem própria. O PR antigo é fechado com referência à nova tarefa. Achados `[minor]` de um review aprovado viram issue de acompanhamento.
-- **Dado** a delegação, **então** o teto de uso continua em ~80% (FR8): antes de cada disparo **e antes de a sessão principal iniciar uma construção**, o coordenador lê o uso da conta do executor que vai rodar (Codex: `rate_limits.used_percent` no registro de sessão dessa conta) e não dispara a partir de 80%; sem leitura válida dessa conta (inclusive o Claude, FQ2), pergunta ao dono, e a confirmação vale até a renovação da janela que o dono informar. Ao bater o limite, retoma sozinho no mesmo worktree, tarefa e ciclo depois da renovação daquela janela, conferindo o uso de novo.
-- **Dado** a delegação, **então** continuam **só** do dono: segredos e dados reais (FNF1, FNF2, FF2-7), subir de nível (FF2-4), gastos novos (ex.: FQ7) e mudar a delegação ou o `policy.toml`. Ele audita 1 em 5 PRs mergeados por delegação (FRK1); discordância zera as concordâncias e desliga a delegação até ele religá-la.
+**FR12 — Delegated owner**
+As the owner, I want to be able to delegate my day-to-day decisions to the main session, so the factory moves without me approving each step, **without loosening gates or limits**.
+- **Given** a product with `delegated_owner = true` in `.fabrica/policy.toml` on the default branch (a recorded decision of the owner, dated in `levels.md`), **when** the flow asks for an owner decision, **then** the main session (coordinator) decides on their behalf and records **every** decision with the prefix `Delegated decision:` on the PR (or on the issue, if the PR does not exist yet), before carrying it out; if the record fails, it does not carry it out. Records made before 2026-12-27 use the Portuguese prefix, `Decisão delegada:`.
+- **Given** the delegation, **when** a PR has `REVIEW: APPROVED` on the current commit, **then** the coordinator only merges (merge commit, tied to the checked commit with `--match-head-commit`) after `fabrica merge-check` approves that commit: policy read from the default branch (never from the PR), in strict TOML; every check listed in `[checks]` for G1–G4 passing in all runs on the commit (G1 and G2 run in the product's CI; without them, it blocks); PR head and body unchanged during the check; at level 2, the `level-2` label. Without these conditions there is no merge, not even by delegation.
+- **Given** the delegation, **when** the flow asks the owner to review (level 0), **then** the coordinator launches an independent reviewer (new session, executor or model different from the builder, FR4) and publishes the report; it never reviews what it built.
+- **Given** the delegation, **when** the 2nd cycle ends without approval and the builder got wrong something the spec already says, **then** the coordinator may move up the tier (FR11) for the 3rd cycle, without resetting the count. **When** the 3rd review requests changes (FR8), the task goes to `needs-human`; the only delegated decision is to **respecify** (FRK4): a new task in `tasks.md`, with the findings as requirements and its own count. The old PR is closed with a reference to the new task. `[minor]` findings from an approved review become a follow-up issue.
+- **Given** the delegation, **then** the usage cap stays at ~80% (FR8): before each launch **and before the main session starts a build**, the coordinator reads the usage of the account of the executor that will run (Codex: `rate_limits.used_percent` in that account's session log) and does not launch at 80% or above; without a valid reading for that account (including Claude, FQ2), it asks the owner, and the confirmation is valid until the window renewal the owner states. On hitting the limit, it resumes on its own in the same worktree, task and cycle after that window renews, checking the usage again.
+- **Given** the delegation, **then** these remain **only** with the owner: secrets and real data (FNF1, FNF2, FF2-7), moving up a level (FF2-4), new spending (e.g. FQ7) and changing the delegation or `policy.toml`. The owner audits 1 in 5 PRs merged by delegation (FRK1); a disagreement resets the agreements and turns off the delegation until the owner turns it back on.
 
-**FR7 — Gates automáticos** (obrigatórios antes do nível 2)
-- **G1**: testes unitários e de integração, lint e type check no CI. Merge bloqueado se falhar.
-- **G2**: testes de contrato do conector de dados com **dados fictícios** e nunca com dados reais.
-- **G3**: review cruzado aprovado por executor/modelo diferente do construtor (FR4).
-- **G4**: PR com **≤ 400 linhas alteradas**, sem contar lockfiles, código gerado e código de terceiros sem alteração em diretórios que o produto declara no `pr-gates.yml` (cada glob começa por um diretório literal). Acima disso o PR é rejeitado e a tarefa é quebrada.
-- **G5**: deploy com health check e rollback automático se falhar.
-- **G6**: teto de uso (FR8).
+**FR7 — Automatic gates** (mandatory before level 2)
+- **G1**: unit and integration tests, lint and type check in CI. The merge is blocked if it fails.
+- **G2**: contract tests for the data connector with **fictitious data**, never with real data.
+- **G3**: cross review approved by an executor/model different from the builder (FR4).
+- **G4**: PR with **≤ 400 changed lines**, not counting lockfiles, generated code and unmodified third-party code in directories the product declares in `pr-gates.yml` (each glob starts with a literal directory). Above that the PR is rejected and the task is split.
+- **G5**: deploy with a health check and automatic rollback if it fails.
+- **G6**: usage cap (FR8).
 
-**FR8 — Teto de uso**
-Como dono, quero que a fábrica não queime o crédito das assinaturas em loop.
-- **Dado** uma tarefa, **quando** chega a **3 ciclos** construir→revisar sem aprovação, **então** para e escala para o dono (e a tarefa é marcada para reespecificação ou subida de tier).
-- **Dado** o uso da janela da assinatura, **quando** atinge **~80%** do limite, **então** a fábrica não inicia novas tarefas até a janela renovar. As tarefas em andamento podem terminar o ciclo atual.
+**FR8 — Usage cap**
+As the owner, I want the factory not to burn the subscription credit in a loop.
+- **Given** a task, **when** it reaches **3 build→review cycles** without approval, **then** it stops and escalates to the owner (and the task is marked for respecification or a tier increase).
+- **Given** the usage of the subscription window, **when** it reaches **~80%** of the limit, **then** the factory starts no new tasks until the window renews. Tasks in progress may finish the current cycle.
 
-**FR9 — Aprendizado da fábrica**
-Como dono, quero que o conhecimento fique no repositório, não na ferramenta.
-- **Dado** um review, **quando** o revisor aponta um problema (ou deixa passar um que aparece depois), **então** isso é registrado (tarefa, executor, modelo, tipo do erro): o achado, em `learnings/<AAAA-MM>.md`; o que escapou do revisor ou mudou o processo, no `LEARNINGS.md`.
-- **Dado** um tipo de erro recorrente (≥ 3 ocorrências), **quando** identificado, **então** vira item do checklist de review ou, se possível, regra de lint/teste.
-- **Dado** o fim do mês grátis do Codex, **quando** ele sai, **então** o LEARNINGS já tem a comparação "qual modelo vai melhor em cada tipo de tarefa" e o checklist que alimenta o revisor substituto.
+**FR9 — Factory learning**
+As the owner, I want the knowledge to stay in the repository, not in the tool.
+- **Given** a review, **when** the reviewer points out a problem (or misses one that shows up later), **then** it is recorded (task, executor, model, type of error): the finding, in `learnings/<YYYY-MM>.md`; what escaped the reviewer or changed the process, in `LEARNINGS.md`.
+- **Given** a recurring type of error (≥ 3 occurrences), **when** it is identified, **then** it becomes a review checklist item or, if possible, a lint/test rule.
+- **Given** the end of the free Codex month, **when** it leaves, **then** LEARNINGS already has the comparison of "which model does best on each type of task" and the checklist that feeds the substitute reviewer.
 
-**FR10 — Alternância de papéis**
-- **Dado** o mês do Codex, **quando** se passa ~1 em cada 5 tarefas, **então** inverte-se (Codex constrói, Claude revisa) e registra-se o resultado no LEARNINGS.
+**FR10 — Role swap**
+- **Given** the Codex month, **when** ~1 in every 5 tasks comes up, **then** the roles are swapped (Codex builds, Claude reviews) and the result is recorded in LEARNINGS.
 
-**FR11 — Roteamento por tier**
-- **Dado** uma tarefa com `tier` (`light`/`standard`/`strong`), **quando** é executada, **então** usa o modelo correspondente (barato/médio/forte). Uma tarefa que falha sobe um tier.
+**FR11 — Routing by tier**
+- **Given** a task with a `tier` (`light`/`standard`/`strong`), **when** it runs, **then** it uses the matching model (cheap/medium/strong). A task that fails moves up one tier.
 
-## Requisitos não funcionais
+## Non-functional requirements
 
-- **FNF1 (segredos)**: agentes nunca leem, gravam nem rotacionam segredos (token do Pluggy, credenciais de deploy, chaves de criptografia). Segredos ficam fora do repositório e fora do alcance dos worktrees dos agentes.
-- **FNF2 (dados reais)**: agentes nunca acessam dados financeiros reais. Ambientes de desenvolvimento e teste usam fixtures fictícias. Uso de MCP com dados reais (ex.: `pluggy-mcp-server`) só pelo dono, fora da fábrica.
-- **FNF3 (termos)**: todo executor usa CLI oficial e assinatura própria. Nada de autenticação de assinatura em ferramenta de terceiros.
-- **FNF4 (custo)**: R$ 0 além das assinaturas (D3). O limite é o crédito, não o calendário.
-- **FNF5 (rastreabilidade)**: todo PR aponta para tarefa → requisito (R*/FR*) → spec.
-- **FNF6 (ambiente)**: níveis 0–2 rodam no Orca, no PC do dono. O nível 3 exige outro ambiente (fora de escopo).
+- **FNF1 (secrets)**: agents never read, write or rotate secrets (Pluggy token, deploy credentials, encryption keys). Secrets stay outside the repository and out of reach of the agents' worktrees.
+- **FNF2 (real data)**: agents never access real financial data. Development and test environments use fictitious fixtures. MCP with real data (e.g. `pluggy-mcp-server`) is used only by the owner, outside the factory.
+- **FNF3 (terms)**: every executor uses an official CLI and its own subscription. No subscription authentication in third-party tools.
+- **FNF4 (cost)**: R$ 0 beyond the subscriptions (D3). The limit is the credit, not the calendar.
+- **FNF5 (traceability)**: every PR points to task → requirement (R*/FR*) → spec.
+- **FNF6 (environment)**: levels 0–2 run in Orca, on the owner's PC. Level 3 requires another environment (out of scope).
 
-## Premissas
+## Assumptions
 
-- FP1: o Orca consegue abrir Claude Code e Codex lado a lado no mesmo worktree e mostrar o uso/limite das assinaturas.
-- FP2: o repositório fica no GitHub. Os dois são públicos desde 2026-12-18 (estudo de caso), e o CI de repositório público não consome cota.
-- FP3: a cota gratuita de CI é suficiente para o volume de PRs do piloto.
+- FP1: Orca can open Claude Code and Codex side by side in the same worktree and show the subscriptions' usage/limit.
+- FP2: the repository lives on GitHub. Both have been public since 2026-12-18 (case study), and CI on a public repository uses no quota.
+- FP3: the free CI quota is enough for the pilot's PR volume.
 
-## Questões em aberto
+## Open questions
 
-| # | Questão | Dono / próximo passo |
+| # | Question | Owner / next step |
 |---|---|---|
-| FQ1 | ~~Automatizar o encadeamento construtor → revisor?~~ **Respondida**: no nível 2, o coordenador despacha os dois pela orquestração do Orca (runbook, "Nível 2") | Fechada |
-| FQ2 | Como medir "% do limite da janela" de forma automática? **Parcial**: o Codex grava o uso no registro da sessão, e o runbook lê de lá; o Claude continua sem leitura por CLI | Aberta para o Claude |
-| FQ3 | Qual revisor substituto adotar depois do Codex (Claude com outro modelo vs. OpenCode com modelo grátis) | Decidir com dados do LEARNINGS, fim do mês do Codex |
-| FQ4 | Data de início e fim do mês grátis do Codex | Dono |
-| FQ5 | ~~Cota de CI gratuita do GitHub é suficiente? (FP3)~~ **Respondida**: deixou de valer com os repositórios públicos (2026-12-18) | Fechada |
-| FQ6 | Nível 3 na nuvem: como o revisor roda lá (Codex via API paga quebra FNF4) | Só se o app precisar |
-| FQ7 | GitHub Free não tem proteção de branch, *auto-merge* nem revisor de environment em repositório privado. Para o nível 2 (merge automático com gates obrigatórios): assinar GitHub Pro (US$ 4/mês), tornar o repositório público ou fazer o merge por um workflow que confere os checks | **Respondida**: os repositórios são públicos desde 2026-12-18, o que libera a proteção de branch e o *auto-merge* sem custo (a proteção ainda não foi ligada). Com dono delegado (FR12), quem faz o merge é o coordenador, depois do `fabrica merge-check`. Sem delegação, vale o *auto-merge* do GitHub ou o merge pelo dono (runbook, passo 9) |
+| FQ1 | ~~Automate the builder → reviewer handoff?~~ **Answered**: at level 2, the coordinator dispatches both through Orca's orchestration (runbook, "Level 2") | Closed |
+| FQ2 | How to measure "% of the window limit" automatically? **Partial**: Codex writes the usage to the session log, and the runbook reads it from there; Claude still has no CLI reading | Open for Claude |
+| FQ3 | Which substitute reviewer to adopt after Codex (Claude with another model vs. OpenCode with a free model) | Decide with LEARNINGS data, end of the Codex month |
+| FQ4 | Start and end dates of the free Codex month | Owner |
+| FQ5 | ~~Is GitHub's free CI quota enough? (FP3)~~ **Answered**: no longer applies with public repositories (2026-12-18) | Closed |
+| FQ6 | Level 3 in the cloud: how does the reviewer run there (Codex via paid API breaks FNF4) | Only if the app needs it |
+| FQ7 | GitHub Free has no branch protection, *auto-merge* or environment reviewer on private repositories. For level 2 (automatic merge with mandatory gates): subscribe to GitHub Pro (US$ 4/month), make the repository public or merge through a workflow that checks the checks | **Answered**: the repositories have been public since 2026-12-18, which unlocks branch protection and *auto-merge* at no cost (protection has not been turned on yet). With a delegated owner (FR12), the coordinator merges, after `fabrica merge-check`. Without delegation, GitHub's *auto-merge* or a merge by the owner applies (runbook, step 9) |
 
-## Decisões tomadas na Fase 2 (fábrica)
+## Decisions made in Phase 2 (factory)
 
-| # | Decisão |
+| # | Decision |
 |---|---|
-| FF2-1 | Fila de tarefas = `tasks.md` (fonte da verdade) + GitHub Issues por tarefa em execução |
-| FF2-2 | Limite de PR = 400 linhas alteradas (sem lockfiles e código gerado) |
-| FF2-3 | Teto de uso = máx. 3 ciclos construir→revisar por tarefa + pausa em ~80% do limite da janela |
-| FF2-4 | Subir de nível é decisão registrada do dono. Regressão desce um nível |
-| FF2-5 | Erro recorrente (≥ 3x) no LEARNINGS vira checklist ou lint/teste |
-| FF2-6 | A fábrica vive num repositório próprio (`fabrica`). Cada produto mantém só uma camada fina (AGENTS.md, permissões, CI do produto, chamada aos gates da fábrica por versão fixa) |
-| FF2-9 | Dono delegado (FR12): opcional por produto, no `.fabrica/policy.toml` (lido pela máquina, TOML estrito) com registro no `levels.md`. Não muda nível, gates nem limites; muda só quem toma as decisões do dono no fluxo (2026-12-15, pedido do dono no `app-financas`) |
-| FF2-7 | Exceção à FNF1: o bootstrap de infraestrutura (contas, projeto GCP, OAuth, Supabase, Pluggy, Resend) é feito pela **sessão principal** com o dono aprovando cada comando. Valores de segredos são digitados pelo dono no próprio terminal, nunca vistos pelo agente. Workers da fábrica continuam sem acesso |
+| FF2-1 | Task queue = `tasks.md` (source of truth) + a GitHub Issue per running task |
+| FF2-2 | PR limit = 400 changed lines (excluding lockfiles and generated code) |
+| FF2-3 | Usage cap = max. 3 build→review cycles per task + pause at ~80% of the window limit |
+| FF2-4 | Moving up a level is a recorded decision of the owner. A regression moves down one level |
+| FF2-5 | A recurring error (≥ 3x) in LEARNINGS becomes a checklist item or lint/test |
+| FF2-6 | The factory lives in its own repository (`fabrica`). Each product keeps only a thin layer (AGENTS.md, permissions, product CI, calls to the factory's gates by pinned version) |
+| FF2-9 | Delegated owner (FR12): optional per product, in `.fabrica/policy.toml` (read by the machine, strict TOML) with a record in `levels.md`. It does not change the level, gates or limits; it only changes who makes the owner's decisions in the flow (2026-12-15, requested by the owner in `app-financas`) |
+| FF2-7 | Exception to FNF1: the infrastructure bootstrap (accounts, GCP project, OAuth, Supabase, Pluggy, Resend) is done by the **main session** with the owner approving each command. Secret values are typed by the owner in their own terminal, never seen by the agent. Factory workers still have no access |

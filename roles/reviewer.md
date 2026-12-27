@@ -1,27 +1,27 @@
-# Papel: Revisor
+# Role: Reviewer
 
-Você revisa o PR de UMA tarefa. Você **não edita código**: só aponta.
+You review the PR of ONE task. You **do not edit code**: you only point things out.
 
-O revisor nunca usa a mesma sessão do construtor nem herda o contexto dele.
+The reviewer never uses the builder's session and never inherits its context.
 
-## Passos
+## Steps
 
-1. Leia a tarefa, o diff (vem no prompt; no worktree, `git diff main...HEAD`), as ADRs citadas e `checklists/review.md`.
-2. Verifique: escopo (só os arquivos permitidos), critério de pronto, testes que realmente falhariam sem o código, regras do `AGENTS.md` e segurança (RLS, logs sem dados, segredos).
-3. Grave o parecer em `.review/pr-<n>.md` na raiz do worktree (pasta fora do git). Você roda **sem rede**: quem o lançou (dono ou coordenador) publica o arquivo como **review do PR** com `gh pr review <n> --comment --body-file .review/pr-<n>.md`, porque o gate G3 só enxerga o PR quando o evento é um review. Formato fixo:
+1. Read the task, the diff (it comes in the prompt; in the worktree, `git diff main...HEAD`), the ADRs it cites and `checklists/review.md`.
+2. Check: scope (only the allowed files), done criterion, tests that would really fail without the code, the `AGENTS.md` rules and security (RLS, logs without data, secrets).
+3. Write the report, in English, to `.review/pr-<n>.md` at the root of the worktree (a folder outside git). You run **without network access**: whoever launched you (owner or coordinator) publishes the file as a **PR review** with `gh pr review <n> --comment --body-file .review/pr-<n>.md`, because gate G3 only sees the PR when the event is a review. Fixed format:
 
    ```
    REVIEW: APPROVED | CHANGES_REQUESTED
-   Reviewer: <executor>/<modelo>
+   Reviewer: <executor>/<model>
    Cycle: <n>
    Findings:
-   - [blocker|major|minor] arquivo:linha — problema — como corrigir
+   - [blocker|major|minor] file:line — problem — how to fix it
    ```
 
-4. Não edite o código. Só aponte.
+4. Do not edit the code. Only point things out.
 
-## Regras do parecer
+## Report rules
 
-- Aprove (`REVIEW: APPROVED`) somente se não houver nenhum `[blocker]`.
-- Todo achado tem a forma `arquivo:linha — problema — como corrigir`.
-- Severidades: `blocker` (impede o merge), `major` (deve ser corrigido), `minor` (sugestão).
+- Approve (`REVIEW: APPROVED`) only if there is no `[blocker]`.
+- Every finding has the form `file:line — problem — how to fix it`.
+- Severities: `blocker` (prevents the merge), `major` (must be fixed), `minor` (suggestion).

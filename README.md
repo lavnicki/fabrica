@@ -1,108 +1,108 @@
 # fabrica
 
-Fábrica de software com agentes de IA. Um agente constrói, outro (outra ferramenta ou outro modelo, sempre em sessão nova) revisa, e gates automáticos no CI decidem se o PR pode entrar. O humano escreve e aprova as specs, guarda os segredos e define o nível de autonomia.
+A software factory run by AI agents. One agent builds, another one (a different tool or a different model, always in a new session) reviews, and automatic CI gates decide whether the PR can go in. The human writes and approves the specs, keeps the secrets and sets the autonomy level.
 
-O primeiro produto é o [`app-financas`](https://github.com/lavnicki/app-financas), no ar desde 2026-12-23.
+The first product is [`app-financas`](https://github.com/lavnicki/app-financas), live since 2026-12-23.
 
-## Como funciona
+## How it works
 
 ```mermaid
 flowchart LR
-    S[spec, design e tasks<br/>aprovados pelo dono] --> I[Issue]
-    I --> B[Construtor<br/>worktree próprio]
-    B -- PR --> R[Revisor<br/>outra ferramenta ou modelo,<br/>sessão nova]
-    R -- pede mudança<br/>até 3 ciclos --> B
-    R -- parecer --> G{Gates<br/>G1 a G4}
-    G -- com dono delegado --> K[merge-check] --> M[Merge]
-    G -- sem delegação:<br/>dono ou auto-merge --> M
-    M --> D[Deploy canário<br/>G5]
+    S[spec, design and tasks<br/>approved by the owner] --> I[Issue]
+    I --> B[Builder<br/>own worktree]
+    B -- PR --> R[Reviewer<br/>different tool or model,<br/>new session]
+    R -- requests changes<br/>up to 3 cycles --> B
+    R -- report --> G{Gates<br/>G1 to G4}
+    G -- with a delegated owner --> K[merge-check] --> M[Merge]
+    G -- without delegation:<br/>owner or auto-merge --> M
+    M --> D[Canary deploy<br/>G5]
     R --> L[LEARNINGS]
-    L -. vira checklist ou teste .-> R
+    L -. becomes a checklist item or a test .-> R
 ```
 
-| Gate | O que garante |
+| Gate | What it guarantees |
 |---|---|
-| G1 | Testes, lint e tipos verdes |
-| G2 | Testes de contrato do conector de dados, só com dados fictícios. Como complemento, o `scan-sensitive` procura CPF, CNPJ, cartão e e-mail real |
-| G3 | Parecer aprovado no commit atual, por executor ou modelo diferente do construtor |
-| G4 | PR de até 400 linhas |
-| G5 | Deploy com smoke test antes de receber tráfego |
-| G6 | Até 3 ciclos por tarefa e pausa perto do limite da assinatura |
+| G1 | Tests, lint and types are green |
+| G2 | Contract tests for the data connector, with fictitious data only. As a complement, `scan-sensitive` looks for real CPF, CNPJ (Brazilian personal and company tax IDs), card numbers and e-mails |
+| G3 | An approved report on the current commit, by an executor or model different from the builder |
+| G4 | PR of up to 400 lines |
+| G5 | Deploy with a smoke test before it receives traffic |
+| G6 | Up to 3 cycles per task, and a pause near the subscription limit |
 
-Se o 3º ciclo não aprova, a tarefa para e é reespecificada. Nenhum gate é afrouxado para destravar a fila.
+If the 3rd cycle does not approve, the task stops and is specified again. No gate is loosened to unblock the queue.
 
-### Níveis de autonomia
+### Autonomy levels
 
-| Nível | Quem revisa | Quem faz o merge |
+| Level | Who reviews | Who merges |
 |---|---|---|
-| 0 | Dono | Dono |
-| 1 | Agente revisor | Dono |
-| 2 | Agente revisor e gates | Automático, se tudo está verde |
-| 3 | Fora de escopo por enquanto | — |
+| 0 | Owner | Owner |
+| 1 | Reviewer agent | Owner |
+| 2 | Reviewer agent and gates | Automatic, if everything is green |
+| 3 | Out of scope for now | — |
 
-Subir de nível é decisão registrada do dono, e cada passagem tem o seu critério (FR6):
+Moving up a level is a recorded decision of the owner, and each step has its own criterion (FR6):
 
-- **0 → 1:** entender o fluxo e as falhas típicas, documentadas no `LEARNINGS.md`.
-- **1 → 2:** 10 PRs seguidos sem o dono discordar do revisor.
-- **2 → 3:** todos os gates ativos e estáveis, e o rollback testado.
+- **0 → 1:** understand the flow and the typical failures, documented in `LEARNINGS.md`.
+- **1 → 2:** 10 PRs in a row without the owner disagreeing with the reviewer.
+- **2 → 3:** all gates active and stable, and the rollback tested.
 
-O dono também pode delegar as decisões do dia a dia à sessão principal (FR12); nesse caso o merge só acontece depois do `fabrica merge-check`, e cada decisão fica registrada no PR.
+The owner can also delegate day-to-day decisions to the main session (FR12). In that case the merge only happens after `fabrica merge-check`, and every decision is recorded on the PR.
 
-## Resultados até 2026-12-24
+## Results up to 2026-12-24
 
-Medidos nos PRs do `app-financas`, de 13 a 23/12:
+Measured on the `app-financas` PRs, from 2026-12-13 to 2026-12-23:
 
-| Métrica | Meta | Resultado |
+| Metric | Target | Result |
 |---|---|---|
-| FM4: ciclos construir → revisar por PR | até 3, em média | 1,83 |
-| FM2: custo além das assinaturas | zero | Nenhuma API paga |
+| FM4: build → review cycles per PR | up to 3, on average | 1.83 |
+| FM2: cost beyond the subscriptions | zero | No paid API |
 
-A FM1 (parte das tarefas do `tasks.md` que vira PR feito por agente) ainda não foi medida: falta contar as tarefas, e não os PRs. À parte dela, os 133 PRs mergeados do app têm um agente como construtor.
+FM1 (the share of tasks in `tasks.md` that become a PR made by an agent) has not been measured yet: it counts tasks, not PRs. Separately, all 133 merged PRs of the app have an agent as the builder.
 
-As revisões do app geraram 618 achados: 122 `blocker`, 164 `major` e 332 `minor`. O resumo por executor e os problemas que escaparam da revisão estão no [`LEARNINGS.md`](LEARNINGS.md).
+The app's reviews produced 618 findings: 122 `blocker`, 164 `major` and 332 `minor`. The summary by executor and the problems that escaped review are in [`LEARNINGS.md`](LEARNINGS.md).
 
-## Estrutura
+## Structure
 
-| Caminho | Conteúdo |
+| Path | Contents |
 |---|---|
-| [`specs/fabrica/`](specs/fabrica/) | Requisitos, design (com ADRs) e tarefas da própria fábrica |
-| [`roles/`](roles/) | Prompts do construtor e do revisor |
-| [`checklists/review.md`](checklists/review.md) | O que o revisor confere em todo PR |
-| [`executors.md`](executors.md) | Qual ferramenta e modelo faz cada papel |
-| [`runbook-orca.md`](runbook-orca.md) | Passo a passo para rodar uma tarefa no Orca |
-| [`LEARNINGS.md`](LEARNINGS.md), [`learnings/`](learnings/) | Resumo dos aprendizados e registro completo dos achados |
-| [`templates/`](templates/) | Arquivos que o produto copia ao adotar a fábrica |
-| [`actions/`](actions/) | Composite actions dos gates: `pr-size`, `review-gate`, `scan-sensitive` |
-| `src/fabrica_tools/` | CLI `fabrica` |
+| [`specs/fabrica/`](specs/fabrica/) | Requirements, design (with ADRs) and tasks of the factory itself |
+| [`roles/`](roles/) | Prompts for the builder and the reviewer |
+| [`checklists/review.md`](checklists/review.md) | What the reviewer checks on every PR |
+| [`executors.md`](executors.md) | Which tool and model plays each role |
+| [`runbook-orca.md`](runbook-orca.md) | Step by step to run a task in Orca |
+| [`LEARNINGS.md`](LEARNINGS.md), [`learnings/`](learnings/) | Summary of what was learned and the full log of findings |
+| [`templates/`](templates/) | Files a product copies when it adopts the factory |
+| [`actions/`](actions/) | Composite actions for the gates: `pr-size`, `review-gate`, `scan-sensitive` |
+| `src/fabrica_tools/` | The `fabrica` CLI |
 
 ## CLI
 
-| Comando | Uso |
+| Command | Use |
 |---|---|
-| `fabrica pr-size` | G4: falha se o PR passa do limite |
-| `fabrica review-gate` | G3: exige o parecer aprovado no commit atual |
-| `fabrica scan-sensitive` | G2: procura dados sensíveis nos arquivos versionados |
-| `fabrica task-to-issue` | Cria a issue a partir de uma tarefa do `tasks.md` |
-| `fabrica merge-check` | Confere a política e os gates antes do merge delegado |
-| `fabrica collect-learnings` | Extrai os achados dos pareceres dos PRs |
+| `fabrica pr-size` | G4: fails if the PR is over the limit |
+| `fabrica review-gate` | G3: requires an approved report on the current commit |
+| `fabrica scan-sensitive` | G2: looks for sensitive data in tracked files |
+| `fabrica task-to-issue` | Creates the issue from a task in `tasks.md` |
+| `fabrica merge-check` | Checks the policy and the gates before a delegated merge |
+| `fabrica collect-learnings` | Extracts the findings from the PR review reports |
 
-## Adoção por um produto
+## Adoption by a product
 
-O produto fixa uma tag da fábrica em `.fabrica/version` e guarda só uma camada fina:
+The product pins a factory tag in `.fabrica/version` and keeps only a thin layer:
 
-1. Copiar de `templates/`: `AGENTS.base.md` (para o `AGENTS.md`), as permissões do Claude e do Codex, os templates de PR e issue, `pr-gates.yml`, `review-gate.yml`, `levels.md` e `policy.toml`.
-2. Trocar `<OWNER>` e `<TAG>` nos workflows e preencher, em `policy.toml`, os nomes exatos dos checks de G1 e G2.
-3. Criar os labels e registrar o repositório no Orca ("Antes de tudo", no runbook).
-4. Começar no nível 0.
+1. Copy from `templates/`: `AGENTS.base.md` (into `AGENTS.md`), the Claude and Codex permissions, the PR and issue templates, `pr-gates.yml`, `review-gate.yml`, `levels.md` and `policy.toml`.
+2. Replace `<OWNER>` and `<TAG>` in the workflows and fill in, in `policy.toml`, the exact names of the G1 and G2 checks.
+3. Create the labels and register the repository in Orca ("Before anything else", in the runbook).
+4. Start at level 0.
 
-Versão atual: `v0.2.2`. Um exemplo completo é o próprio `app-financas`.
+Current version: `v0.2.2`. `app-financas` itself is a complete example.
 
-## Desenvolvimento
+## Development
 
 ```bash
 python -m venv .venv
 source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -e ".[dev]"
 pre-commit install
-python scripts/check.py     # ruff, mypy e pytest
+python scripts/check.py     # ruff, mypy and pytest
 ```

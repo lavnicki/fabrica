@@ -1,232 +1,232 @@
-# Fábrica de software com agentes — Design
+# Software factory with agents — Design
 
-> Fase 3 do SDD: **como** atender `specs/fabrica/spec.md`.
-> Princípio: o app guia a fábrica. Este design cobre os níveis 0 a 2; o `app-financas` está no nível 2, com dono delegado, desde 2026-12-16. O nível 3 fica fora.
-> Reaproveita convenções já usadas pelo dono em `linkedin-job-agent` (CLAUDE.md com regras invioláveis, ADRs, gates de CI) e `roadmap-site` (specs por feature, plan resumido no PR).
+> SDD Phase 3: **how** to meet `specs/fabrica/spec.md`.
+> Principle: the app drives the factory. This design covers levels 0 to 2; `app-financas` has been at level 2, with a delegated owner, since 2026-12-16. Level 3 is out.
+> Reuses conventions the owner already has in `linkedin-job-agent` (CLAUDE.md with unbreakable rules, ADRs, CI gates) and `roadmap-site` (specs per feature, plan summarized on the PR).
 
-## Visão geral
+## Overview
 
 ```mermaid
 flowchart LR
-    SPEC[spec/design/tasks.md<br/>aprovados pelo dono] --> ISS[GitHub Issue<br/>T-xx]
+    SPEC[spec/design/tasks.md<br/>approved by the owner] --> ISS[GitHub Issue<br/>T-xx]
     ISS --> WT[Orca: worktree<br/>branch t-xx]
-    subgraph Orca["Orca (PC do dono)"]
-        WT --> B[Construtor<br/>Claude Code<br/>roles/builder.md]
-        B -- PR --> R[Revisor<br/>Codex → depois substituto<br/>roles/reviewer.md]
-        R -- pede mudança<br/>ciclo ≤ 3 --> B
+    subgraph Orca["Orca (owner's PC)"]
+        WT --> B[Builder<br/>Claude Code<br/>roles/builder.md]
+        B -- PR --> R[Reviewer<br/>Codex → later a substitute<br/>roles/reviewer.md]
+        R -- requests changes<br/>cycle ≤ 3 --> B
     end
     B -- push --> PR[Pull Request]
-    R -- comentário REVIEW --> PR
-    PR --> CI{Gates CI<br/>G1 G2 G3 G4}
-    CI -- verde --> M{Merge}
-    M -- nível 0–1 --> H[Dono aprova]
-    M -- nível 2 --> AUTO[Auto-merge]
-    H & AUTO --> DEP[deploy.yml<br/>G5 canário + rollback]
+    R -- REVIEW comment --> PR
+    PR --> CI{CI gates<br/>G1 G2 G3 G4}
+    CI -- green --> M{Merge}
+    M -- level 0–1 --> H[Owner approves]
+    M -- level 2 --> AUTO[Auto-merge]
+    H & AUTO --> DEP[deploy.yml<br/>G5 canary + rollback]
     R & H --> L[LEARNINGS.md]
-    L --> CK[checklist / lint / teste novo]
+    L --> CK[new checklist item / lint / test]
 ```
 
-## Dois repositórios: fábrica e produto (F-ADR-07)
+## Two repositories: factory and product (F-ADR-07)
 
-A fábrica vive no repositório **`fabrica`** (público desde 2026-12-18). Cada produto (primeiro: **`app-financas`**) guarda só o que as ferramentas exigem dentro dele e consome a fábrica por **versão fixa** (tag `vX.Y.Z`).
+The factory lives in the **`fabrica`** repository (public since 2026-12-18). Each product (the first: **`app-financas`**) keeps only what the tools require inside it and consumes the factory by **pinned version** (tag `vX.Y.Z`).
 
-### Repositório `fabrica`
+### `fabrica` repository
 ```
 README.md
-AGENTS.md                      # regras para agentes que trabalham NA fábrica
+AGENTS.md                      # rules for agents working ON the factory
 CLAUDE.md                      # "@AGENTS.md"
 specs/fabrica/                 # spec, design, tasks
-roles/builder.md               # prompt do papel construtor (independe de ferramenta)
-roles/reviewer.md              # prompt do papel revisor
-checklists/review.md           # checklist que o revisor aplica (cresce com o LEARNINGS)
-executors.md                   # papel × tier → executor/modelo (trocar aqui = trocar executor)
-runbook-orca.md                # passo a passo dos níveis 0–2 no Orca, para qualquer produto
-LEARNINGS.md                   # registro CENTRAL: resumo, recorrentes e o que escapou do revisor
-learnings/AAAA-MM.md           # achados do mês, saída do collect-learnings
+roles/builder.md               # builder role prompt (tool-independent)
+roles/reviewer.md              # reviewer role prompt
+checklists/review.md           # checklist the reviewer applies (grows with LEARNINGS)
+executors.md                   # role × tier → executor/model (change here = change executor)
+runbook-orca.md                # step by step for levels 0–2 in Orca, for any product
+LEARNINGS.md                   # CENTRAL record: summary, recurring types and what escaped the reviewer
+learnings/YYYY-MM.md           # the month's findings, collect-learnings output
 templates/
-  AGENTS.base.md               # regras invioláveis comuns; o AGENTS.md do produto inclui/copia
-  claude-settings.json         # permissões negadas (segredos, gcloud, psql remoto)
+  AGENTS.base.md               # common unbreakable rules; the product's AGENTS.md includes/copies them
+  claude-settings.json         # denied permissions (secrets, gcloud, remote psql)
   codex-config.toml
   PULL_REQUEST_TEMPLATE.md
   ISSUE_TEMPLATE-task.md
-  pr-gates.yml                 # workflow de exemplo que o produto copia
-  review-gate.yml              # G3, num workflow próprio
+  pr-gates.yml                 # example workflow the product copies
+  review-gate.yml              # G3, in its own workflow
   levels.md
-  policy.toml                  # política lida pelo merge-check (FR12)
-src/fabrica_tools/             # pacote Python: funções puras + CLIs
+  policy.toml                  # policy read by merge-check (FR12)
+src/fabrica_tools/             # Python package: pure functions + CLIs
   pr_size.py                   # G4
   review_gate.py               # G3
-  scan_sensitive.py            # G2 (CPF/CNPJ/cartão/e-mail real)
+  scan_sensitive.py            # G2 (real CPF/CNPJ/card/e-mail)
   task_to_issue.py             # FR1
-  collect_learnings.py         # FR9: lê comentários REVIEW dos PRs dos produtos e propõe linhas para learnings/AAAA-MM.md
-  merge_check.py               # FR12: confere política e gates antes do merge delegado
+  collect_learnings.py         # FR9: reads REVIEW comments on the products' PRs and proposes rows for learnings/YYYY-MM.md
+  merge_check.py               # FR12: checks policy and gates before the delegated merge
 actions/
-  pr-size/action.yml           # composite actions que os produtos chamam
+  pr-size/action.yml           # composite actions the products call
   review-gate/action.yml
   scan-sensitive/action.yml
 tests/
-.github/workflows/ci.yml       # CI da própria fábrica + release por tag
+.github/workflows/ci.yml       # the factory's own CI + release by tag
 ```
 
-### Repositório de produto (`app-financas`): camada fina
+### Product repository (`app-financas`): thin layer
 ```
-AGENTS.md                      # regras do produto + cópia das regras de templates/AGENTS.base.md (versão anotada)
+AGENTS.md                      # product rules + a copy of the templates/AGENTS.base.md rules (version noted)
 CLAUDE.md                      # "@AGENTS.md"
-.claude/settings.json          # cópia de templates/claude-settings.json (+ ajustes do produto)
-.codex/config.toml             # cópia de templates/codex-config.toml
+.claude/settings.json          # copy of templates/claude-settings.json (+ product adjustments)
+.codex/config.toml             # copy of templates/codex-config.toml
 .github/PULL_REQUEST_TEMPLATE.md
 .github/ISSUE_TEMPLATE/task.md
-.github/workflows/ci.yml       # G1 do produto (testes, RLS, Terraform) + uses: <dono>/fabrica/actions/scan-sensitive@vX
-.github/workflows/pr-gates.yml # G4: uses <dono>/fabrica/actions/pr-size@vX
-.github/workflows/review-gate.yml # G3: uses <dono>/fabrica/actions/review-gate@vX, só no parecer
+.github/workflows/ci.yml       # the product's G1 (tests, RLS, Terraform) + uses: <owner>/fabrica/actions/scan-sensitive@vX
+.github/workflows/pr-gates.yml # G4: uses <owner>/fabrica/actions/pr-size@vX
+.github/workflows/review-gate.yml # G3: uses <owner>/fabrica/actions/review-gate@vX, only on the report
 .github/workflows/deploy.yml   # G5
-.fabrica/levels.md             # nível de autonomia DESTE produto
-.fabrica/version               # tag da fábrica em uso (ex.: v0.2.2)
-.fabrica/policy.toml           # nível, dono delegado e checks de G1–G4 (lido pela máquina)
+.fabrica/levels.md             # autonomy level of THIS product
+.fabrica/version               # factory tag in use (e.g. v0.2.2)
+.fabrica/policy.toml           # level, delegated owner and the G1–G4 checks (read by the machine)
 ```
 
-**Por que composite actions e não workflow reutilizável:** o workflow reutilizável roda no contexto do produto e não enxerga os arquivos da fábrica sem um token. A composite action é baixada inteira na versão pedida, e os scripts ficam em `${{ github.action_path }}`. Com a `fabrica` pública, nenhum ajuste de acesso é necessário; se ela voltar a ser privada, ligar *Settings → Actions → Access → "Accessible from repositories owned by the user"* (F-T9).
+**Why composite actions and not a reusable workflow:** a reusable workflow runs in the product's context and cannot see the factory's files without a token. A composite action is downloaded whole at the requested version, and the scripts are at `${{ github.action_path }}`. With `fabrica` public, no access setting is needed; if it becomes private again, turn on *Settings → Actions → Access → "Accessible from repositories owned by the user"* (F-T9).
 
-**Cópias versus referência:** arquivos que a ferramenta só lê de dentro do repositório (AGENTS.md, CLAUDE.md, permissões, templates do GitHub) são **copiados** e anotados com a versão da fábrica de onde vieram. O resto é **referenciado** pela tag.
+**Copies versus references:** files a tool only reads from inside the repository (AGENTS.md, CLAUDE.md, permissions, GitHub templates) are **copied** and annotated with the factory version they came from. Everything else is **referenced** by tag.
 
-**Prompts dos papéis no Orca:** o runbook lança construtor e revisor passando o conteúdo de `roles/*.md` (da pasta local da `fabrica`, na versão de `.fabrica/version`) junto com a tarefa no prompt inicial. O agente não precisa ler fora do worktree do produto.
+**Role prompts in Orca:** the runbook launches the builder and the reviewer passing the contents of `roles/*.md` (from the local `fabrica` folder, at the version in `.fabrica/version`) together with the task in the initial prompt. The agent does not need to read outside the product's worktree.
 
-**LEARNINGS central:** agentes nos produtos **não escrevem** no repositório da fábrica. O revisor deixa os achados no comentário `REVIEW:` do PR. Uma vez por semana, o dono (ou a sessão principal) roda `fabrica collect-learnings` na fábrica, grava a saída em `learnings/<AAAA-MM>.md`, atualiza o resumo do `LEARNINGS.md` e abre um PR na fábrica.
+**Central LEARNINGS:** agents in the products **do not write** to the factory repository. The reviewer leaves the findings in the PR's `REVIEW:` comment. Once a week, the owner (or the main session) runs `fabrica collect-learnings` in the factory, saves the output in `learnings/<YYYY-MM>.md`, updates the summary in `LEARNINGS.md` and opens a PR in the factory.
 
-## Papéis e executores (FR3, FR4, FR5, FR11)
+## Roles and executors (FR3, FR4, FR5, FR11)
 
-`executors.md` (repositório `fabrica`) é a **única** tabela a mudar quando um executor sai:
+`executors.md` (`fabrica` repository) is the **only** table to change when an executor leaves:
 
-| Papel | Executor | `light` | `standard` | `strong` |
+| Role | Executor | `light` | `standard` | `strong` |
 |---|---|---|---|---|
-| Construtor | Claude Code | Haiku 5.5 | Sonnet 5.5 | Opus 5.5 |
-| Revisor (mês do Codex) | Codex CLI | modelo padrão do Codex | idem | idem, esforço alto |
-| Revisor (depois) | Claude Code, **sessão nova**, modelo ≠ construtor | Sonnet 5.5 | Opus 5.5 | Opus 5.5 (construtor fica no Sonnet) |
-| Alternativa avaliada | GitHub Copilot CLI (instalado no Orca) | — | — | — |
+| Builder | Claude Code | Haiku 5.5 | Sonnet 5.5 | Opus 5.5 |
+| Reviewer (Codex month) | Codex CLI | Codex default model | same | same, high effort |
+| Reviewer (afterwards) | Claude Code, **new session**, model ≠ builder | Sonnet 5.5 | Opus 5.5 | Opus 5.5 (the builder stays on Sonnet) |
+| Alternative evaluated | GitHub Copilot CLI (installed in Orca) | — | — | — |
 
-Regras: o revisor **nunca** usa a mesma sessão do construtor nem herda o contexto dele. Uma tarefa `strong` é construída pela sessão principal (o dono acompanha). Uma tarefa que falha duas vezes sobe um tier (FR11).
+Rules: the reviewer **never** uses the builder's session and never inherits its context. A `strong` task is built by the main session (the owner follows along). A task that fails twice moves up one tier (FR11).
 
-### `roles/builder.md` (conteúdo mínimo)
-1. Ler a tarefa inteira, mais as seções de `spec.md`/`design.md` que ela cita e o `AGENTS.md`.
-2. Alterar **só** os arquivos listados na tarefa. Se precisar de outro, parar e perguntar (`orca orchestration ask` ou um comentário na issue).
-3. Escrever o teste da tarefa primeiro e depois o código. Rodar `python scripts/check.py` (ruff, mypy, pytest; funciona no Windows e no Linux).
-4. Abrir o PR com o template preenchido: `Task: T-xx`, requisitos, `Builder: claude/<modelo>`, `Cycle: n`.
-5. Nunca ler, criar ou pedir segredos, `.env` real ou dados financeiros reais.
+### `roles/builder.md` (minimum contents)
+1. Read the whole task, plus the sections of `spec.md`/`design.md` it cites and `AGENTS.md`.
+2. Change **only** the files listed in the task. If another one is needed, stop and ask (`orca orchestration ask` or a comment on the issue).
+3. Write the task's test first and then the code. Run `python scripts/check.py` (ruff, mypy, pytest; works on Windows and Linux).
+4. Open the PR with the template filled in: `Task: T-xx`, requirements, `Builder: claude/<model>`, `Cycle: n`.
+5. Never read, create or ask for secrets, a real `.env` or real financial data.
 
-### `roles/reviewer.md` (conteúdo mínimo)
-1. Ler a tarefa, o diff (`git diff main...HEAD`), as ADRs citadas e `checklists/review.md`.
-2. Verificar: escopo (só os arquivos permitidos), critério de pronto, testes que realmente falhariam sem o código, regras do `AGENTS.md`, segurança (RLS, logs sem dados, segredos).
-3. Responder em formato fixo no arquivo `.review/pr-<n>.md` (fora do git). O revisor roda sem rede; quem o lançou publica como **review do PR** (`gh pr review <n> --comment --body-file .review/pr-<n>.md`):
+### `roles/reviewer.md` (minimum contents)
+1. Read the task, the diff (`git diff main...HEAD`), the ADRs cited and `checklists/review.md`.
+2. Check: scope (only the allowed files), done criterion, tests that would really fail without the code, the `AGENTS.md` rules, security (RLS, logs without data, secrets).
+3. Answer in a fixed format in the file `.review/pr-<n>.md` (outside git). The reviewer runs without network access; whoever launched it publishes it as a **PR review** (`gh pr review <n> --comment --body-file .review/pr-<n>.md`):
    ```
    REVIEW: APPROVED | CHANGES_REQUESTED
-   Reviewer: <executor>/<modelo>
+   Reviewer: <executor>/<model>
    Cycle: <n>
    Findings:
-   - [blocker|major|minor] arquivo:linha — problema — como corrigir
+   - [blocker|major|minor] file:line — problem — how to fix it
    ```
-4. Não editar o código. Só apontar.
+4. Do not edit the code. Only point things out.
 
-## Fluxo por nível (FR6)
+## Flow by level (FR6)
 
-| Passo | Nível 0 | Nível 1 | Nível 2 |
+| Step | Level 0 | Level 1 | Level 2 |
 |---|---|---|---|
-| Criar a issue a partir da tarefa | Dono (`task_to_issue.py`) | Dono | Coordenador Orca (sessão principal) |
-| Criar o worktree e lançar o construtor | Dono, no Orca | Dono, no Orca | `orca orchestration task-create` + `dispatch` |
-| Lançar o revisor | Dono revisa | Dono lança o Codex no worktree com `reviewer.md` | Coordenador despacha o revisor quando o construtor sinaliza `worker_done` |
-| Ciclos de correção | Dono decide | Até 3, dono acompanha | Até 3, automático; no 4º → `needs-human` |
-| Merge | Dono | Dono (anota se concordou com o revisor) | Auto-merge do GitHub se G1–G4 verdes e label `level-2` |
-| Registrar no LEARNINGS | Dono | Revisor + dono | Revisor; dono revisa semanalmente |
+| Create the issue from the task | Owner (`task_to_issue.py`) | Owner | Orca coordinator (main session) |
+| Create the worktree and launch the builder | Owner, in Orca | Owner, in Orca | `orca orchestration task-create` + `dispatch` |
+| Launch the reviewer | Owner reviews | Owner launches Codex in the worktree with `reviewer.md` | Coordinator dispatches the reviewer when the builder signals `worker_done` |
+| Fix cycles | Owner decides | Up to 3, owner follows along | Up to 3, automatic; on the 4th → `needs-human` |
+| Merge | Owner | Owner (notes whether they agreed with the reviewer) | GitHub auto-merge if G1–G4 are green and the `level-2` label is present |
+| Record in LEARNINGS | Owner | Reviewer + owner | Reviewer; owner reviews weekly |
 
-Com **dono delegado** (FR12), as células "Dono" acima passam ao coordenador (sessão principal), que registra cada decisão como `Decisão delegada:` no PR (ou na issue, antes do PR), com três limites: a revisão do nível 0 vira um revisor independente lançado por ele (nunca ele mesmo); o merge, em qualquer nível (no 2, no lugar do auto-merge), só acontece depois de o `fabrica merge-check` aprovar o commit (G1–G4 no CI e `REVIEW: APPROVED`); e o 4º ciclo só sai por reespecificação, numa tarefa nova. Segredos, subir de nível e gastos continuam com o dono.
+With a **delegated owner** (FR12), the "Owner" cells above go to the coordinator (main session), which records each decision as `Delegated decision:` on the PR (or on the issue, before the PR), with three limits: the level 0 review becomes an independent reviewer launched by the coordinator (never the coordinator itself); the merge, at any level (at level 2, instead of auto-merge), only happens after `fabrica merge-check` approves the commit (G1–G4 in CI and `REVIEW: APPROVED`); and the 4th cycle only comes through respecification, in a new task. Secrets, moving up a level and spending stay with the owner.
 
-As **flags exatas** da CLI do Orca entram no `runbook-orca.md` (tarefa F-T7), verificadas com `orca agent-context` e `orca <cmd> --help`, sem suposição.
+The **exact flags** of the Orca CLI go in `runbook-orca.md` (task F-T7), verified with `orca agent-context` and `orca <cmd> --help`, with no guessing.
 
 ## Gates (FR7)
 
-| Gate | Implementação | Onde |
+| Gate | Implementation | Where |
 |---|---|---|
-| **G1** testes/lint/tipos | `ruff check`, `ruff format --check`, `mypy --strict`, `pytest` (cobertura ≥ 95% em `rules/`, ≥ 80% total), testes de isolamento RLS com Postgres no container | `ci.yml` |
-| **G2** contrato do conector | `tests/contract/` com fixtures fictícias; `ci.yml` falha se existir fixture fora de `tests/fixtures/` ou se o scanner achar CPF/CNPJ/número de cartão/e-mail real (regex + allowlist de dados fictícios) | `ci.yml` |
-| **G3** review cruzado | `review_gate.py`: exige um review do PR com `REVIEW: APPROVED` feito no commit atual, `Reviewer` ≠ `Builder` (executor **ou** modelo diferente) e nenhum `blocker` aberto | `review-gate.yml` |
-| **G4** tamanho | `pr_size.py`: soma `git diff --numstat` contra a base, excluindo `*.lock`, `uv.lock`, `**/migrations/*_snapshot*`, `tests/fixtures/**`, `*.svg` e os globs extras do produto (input `exclude` da action, só código de terceiros sem alteração; cada glob começa por um diretório literal, senão sai 2). Acima de 400 → falha com a mensagem "quebre a tarefa" | `pr-gates.yml` |
-| **G5** deploy + rollback | `deploy.yml`: migração (compatível com a versão anterior, *expand/contract*) → nova revisão Cloud Run `--no-traffic` → smoke test numa rota de saúde e noutra de prontidão (no `app-financas`, `/health` e `/ready`: o Cloud Run reserva caminhos terminados em `z`) (com ID token, como no job-agent) → 100% do tráfego; se falhar, a revisão nova não recebe tráfego e o job do sync é revertido ao digest anterior | `deploy.yml` |
-| **G6** teto de uso | Label `cycle:n` na issue (o construtor/coordenador incrementa); `cycle:4` → label `needs-human` e parada. Pausa em ~80% da janela: no nível 0–1 o dono olha o medidor do Orca; no nível 2 o coordenador consulta antes de cada dispatch (forma de leitura: FQ2) | issue labels + runbook |
+| **G1** tests/lint/types | `ruff check`, `ruff format --check`, `mypy --strict`, `pytest` (coverage ≥ 95% in `rules/`, ≥ 80% total), RLS isolation tests with Postgres in the container | `ci.yml` |
+| **G2** connector contract | `tests/contract/` with fictitious fixtures; `ci.yml` fails if there is a fixture outside `tests/fixtures/` or if the scanner finds a real CPF/CNPJ/card number/e-mail (regex + allowlist of fictitious data) | `ci.yml` |
+| **G3** cross review | `review_gate.py`: requires a PR review with `REVIEW: APPROVED` made on the current commit, `Reviewer` ≠ `Builder` (different executor **or** model) and no open `blocker` | `review-gate.yml` |
+| **G4** size | `pr_size.py`: sums `git diff --numstat` against the base, excluding `*.lock`, `uv.lock`, `**/migrations/*_snapshot*`, `tests/fixtures/**`, `*.svg` and the product's extra globs (the action's `exclude` input, only for unmodified third-party code; each glob starts with a literal directory, otherwise it exits 2). Above 400 → fails with the message "quebre a tarefa" ("split the task") | `pr-gates.yml` |
+| **G5** deploy + rollback | `deploy.yml`: migration (compatible with the previous version, *expand/contract*) → new Cloud Run revision `--no-traffic` → smoke test on a health route and a readiness route (in `app-financas`, `/health` and `/ready`: Cloud Run reserves paths ending in `z`) (with an ID token, as in job-agent) → 100% of the traffic; if it fails, the new revision gets no traffic and the sync job is reverted to the previous digest | `deploy.yml` |
+| **G6** usage cap | `cycle:n` label on the issue (the builder/coordinator increments it); `cycle:4` → `needs-human` label and stop. Pause at ~80% of the window: at levels 0–1 the owner looks at Orca's meter; at level 2 the coordinator checks before each dispatch (how to read it: FQ2) | issue labels + runbook |
 
-**Proteção de branch na `main`** (desejada; ainda não ligada: hoje quem confere é o `merge-check`): PR obrigatório, sem push direto, e como checks obrigatórios os jobs que provam cada gate: os de G1 e G2 do CI do produto (os mesmos nomes de `[checks]` no `policy.toml`), `size` (G4, `pr-gates.yml`) e `review` (G3, `review-gate.yml`). O GitHub exige o nome do job, não o do workflow. O environment `prod` (deploy/apply) exige aprovação do dono até o nível 2 estar estável.
+**Branch protection on `main`** (wanted; not turned on yet: today `merge-check` does the checking): mandatory PR, no direct push, and as required checks the jobs that prove each gate: the G1 and G2 ones from the product's CI (the same names as `[checks]` in `policy.toml`), `size` (G4, `pr-gates.yml`) and `review` (G3, `review-gate.yml`). GitHub requires the job name, not the workflow name. The `prod` environment (deploy/apply) requires owner approval until level 2 is stable.
 
-## Segredos e dados reais fora do alcance dos agentes (FNF1, FNF2)
-- O repositório não tem `.env` real. `.env.example` tem só nomes. O modo de desenvolvimento usa `FakeProvider` + Postgres local (docker compose) com seed fictício.
-- `templates/claude-settings.json` (copiado para `.claude/settings.json` de cada repositório) nega a leitura/edição de `.env`/`.env.*` (exceto `.env.example`, por negação `!` dentro do `deny`), chaves e certificados, arquivos de credenciais, `*.tfstate*`, `dump-shape/`, a config do gcloud e as credenciais do Codex/Claude; nega `gcloud secrets *`, `gcloud auth print-*`, `supabase db dump *`, `psql *`, `pg_dump *`, `printenv`/`env`. **Não** liga `blockReadsOutsideWorkingDirectories` (decisão do dono, 2026-12-14, v0.1.4): a opção faz o Claude pedir aprovação a cada comando cujo caminho ele não consegue analisar, mesmo em `bypass permissions`, e trava o construtor esperando o dono. A proteção de segredos fica nas regras `deny`, que bloqueiam sem perguntar. O `templates/codex-config.toml` usa `sandbox_mode = "workspace-write"`, `approval_policy = "on-request"` e rede desligada; só vale em projeto marcado como confiável, então o runbook também passa essas opções por `-c`.
-- Hook de pre-commit `detect-secrets` (baseline como no `btc-zero-prd`). O CI repete a checagem.
-- O comando `finapp dev --provider pluggy --dump-shape` (RK2 do app) só roda com credenciais do dono, **fora** da fábrica. A saída (só chaves e tipos) é revisada pelo dono antes de virar fixture.
+## Secrets and real data out of the agents' reach (FNF1, FNF2)
+- The repository has no real `.env`. `.env.example` has names only. Development mode uses `FakeProvider` + local Postgres (docker compose) with a fictitious seed.
+- `templates/claude-settings.json` (copied to each repository's `.claude/settings.json`) denies reading/editing `.env`/`.env.*` (except `.env.example`, through a `!` negation inside `deny`), keys and certificates, credential files, `*.tfstate*`, `dump-shape/`, the gcloud config and the Codex/Claude credentials; it denies `gcloud secrets *`, `gcloud auth print-*`, `supabase db dump *`, `psql *`, `pg_dump *`, `printenv`/`env`. It does **not** turn on `blockReadsOutsideWorkingDirectories` (owner's decision, 2026-12-14, v0.1.4): the option makes Claude ask for approval on every command whose path it cannot analyze, even in `bypass permissions`, and leaves the builder stuck waiting for the owner. Secret protection comes from the `deny` rules, which block without asking. `templates/codex-config.toml` uses `sandbox_mode = "workspace-write"`, `approval_policy = "on-request"` and no network; it only applies in a project marked as trusted, and Orca has no way to pass those options with `-c` (runbook, section C), so the trust is checked before each launch.
+- `detect-secrets` pre-commit hook (baseline as in `btc-zero-prd`). CI repeats the check.
+- The command `finapp dev --provider pluggy --dump-shape` (the app's RK2) only runs with the owner's credentials, **outside** the factory. The output (keys and types only) is reviewed by the owner before it becomes a fixture.
 
-## Aprendizado (FR9, FR10)
+## Learning (FR9, FR10)
 
-`learnings/<AAAA-MM>.md`, uma linha por achado (o `LEARNINGS.md` usa as mesmas colunas, só para o que escapou do revisor ou mudou o processo):
+`learnings/<YYYY-MM>.md`, one line per finding (`LEARNINGS.md` uses the same columns, only for what escaped the reviewer or changed the process):
 
-| Data | Projeto | Task | Tier | Builder | Reviewer | Achado | Severidade | Pego por | Ação |
+| Date | Project | Task | Tier | Builder | Reviewer | Finding | Severity | Caught by | Action |
 |---|---|---|---|---|---|---|---|---|---|
-| 2026-12-20 | app-exemplo | T-05 | standard | claude/sonnet | codex | teste não falha sem o código | major | reviewer | checklist #2 |
+| 2026-12-20 | example-app | T-05 | standard | claude/sonnet | codex | test does not fail without the code | major | reviewer | checklist #2 |
 
-- "Pego por" é `reviewer`, `gate`, `dono` ou `produção`. Um erro que só o dono ou a produção pegou conta como **falha do revisor** (alimenta FQ3 e a regra de descida de nível).
-- Tipo recorrente (≥ 3) → item do `checklists/review.md` ou, de preferência, regra automática (ruff custom, teste de arquitetura).
-- Alternância (FR10): a cada 5ª tarefa no mês do Codex, inverter construtor e revisor e registrar com `Builder: codex/...`.
-- No fim do mês do Codex: resumo no topo do LEARNINGS com a taxa de acerto por executor e tipo de tarefa, e a decisão de FQ3 registrada em ADR.
+- "Caught by" is `reviewer`, `gate`, `owner` or `production`. An error only the owner or production caught counts as a **reviewer failure** (it feeds FQ3 and the rule for moving down a level).
+- Recurring type (≥ 3) → an item in `checklists/review.md` or, preferably, an automatic rule (custom ruff, architecture test).
+- Role swap (FR10): on every 5th task during the Codex month, swap builder and reviewer and record it with `Builder: codex/...`.
+- At the end of the Codex month: a summary at the top of LEARNINGS with the success rate by executor and type of task, and the FQ3 decision recorded in an ADR.
 
-## Registro de nível (FR6)
-``.fabrica/levels.md` (no produto)` guarda o nível atual, a data de cada mudança, o motivo e um contador de "PRs seguidos em que o dono concordou com o revisor" (zera a cada discordância; sobe para o nível 2 em 10). Regressão em produção vinda de PR auto-aprovado → desce um nível, com uma linha no registro. A parte que a máquina lê fica no `.fabrica/policy.toml` (TOML estrito, mudado junto com o `levels.md` e só pelo dono): `level`, `delegated_owner` e, em `[checks]`, os nomes exatos dos check runs que provam G1–G4 (FR12). Markdown não serve de política: recuo, bloco de código e link criam ambiguidade (F-T14, F-T15 e F-T18 reespecificadas por isso). PR mergeado por delegação conta como concordância quando o coordenador seguiu o revisor.
+## Level record (FR6)
+`.fabrica/levels.md` (in the product) keeps the current level, the date of each change, the reason and a counter of "PRs in a row where the owner agreed with the reviewer" (it resets on every disagreement; it unlocks level 2 at 10). A production regression from an auto-approved PR → moves down one level, with a line in the record. The part the machine reads is in `.fabrica/policy.toml` (strict TOML, changed together with `levels.md` and only by the owner): `level`, `delegated_owner` and, in `[checks]`, the exact names of the check runs that prove G1–G4 (FR12). Markdown does not work as a policy: indentation, code blocks and links create ambiguity (F-T14, F-T15 and F-T18 were respecified because of it). A PR merged by delegation counts as an agreement when the coordinator followed the reviewer.
 
-## Custo
-Tudo dentro das assinaturas (Claude, ChatGPT) e do GitHub Actions, que não consome cota em repositório público (os dois são públicos desde 2026-12-18; se voltarem a ser privados, valem 2.000 min/mês). Sem API paga.
+## Cost
+Everything within the subscriptions (Claude, ChatGPT) and GitHub Actions, which uses no quota on public repositories (both have been public since 2026-12-18; if they become private again, 2,000 min/month applies). No paid API.
 
 ## ADRs
 
-### F-ADR-01: `AGENTS.md` é a fonte única de regras; `CLAUDE.md` só o importa
-- **Contexto:** o Codex lê `AGENTS.md` e o Claude Code lê `CLAUDE.md`. Duas cópias divergem.
-- **Decisão:** as regras invioláveis e o mapa de código ficam no `AGENTS.md`. O `CLAUDE.md` contém `@AGENTS.md` mais o específico do Claude.
-- **Consequências:** trocar de executor não exige reescrever regras (FR5).
+### F-ADR-01: `AGENTS.md` is the single source of rules; `CLAUDE.md` only imports it
+- **Context:** Codex reads `AGENTS.md` and Claude Code reads `CLAUDE.md`. Two copies diverge.
+- **Decision:** the unbreakable rules and the code map live in `AGENTS.md`. `CLAUDE.md` contains `@AGENTS.md` plus whatever is specific to Claude.
+- **Consequences:** changing the executor does not require rewriting rules (FR5).
 
-### F-ADR-02: Review registrado como review do PR, em formato fixo, e verificado por gate
-- **Contexto:** o nível 2 precisa provar que houve review independente, sem depender da ferramenta.
-- **Decisão:** o marcador `REVIEW:` + `Reviewer:` no PR, conferido por `review_gate.py` (G3). O parecer é publicado como **review do PR** e o workflow escuta `pull_request_review`: um check disparado por `issue_comment` roda no contexto da branch padrão e não aparece no PR (revisado em 2026-12-13, F-T7). O review só vale se foi feito no commit atual do PR (`commit_id` do review == `head.sha`), e não por comparação de datas: a data do commit vem do relógio local de quem comitou (revisado em 2026-12-13, v0.1.2).
-- **Consequências:** o marcador é autodeclarado. Isso é aceitável numa fábrica de um dono só, e o histórico fica auditável no PR.
+### F-ADR-02: Review recorded as a PR review, in a fixed format, and verified by a gate
+- **Context:** level 2 has to prove there was an independent review, without depending on the tool.
+- **Decision:** the `REVIEW:` + `Reviewer:` marker on the PR, checked by `review_gate.py` (G3). The report is published as a **PR review** and the workflow listens to `pull_request_review`: a check triggered by `issue_comment` runs in the context of the default branch and does not appear on the PR (revised on 2026-12-13, F-T7). The review only counts if it was made on the PR's current commit (the review's `commit_id` == `head.sha`), not by comparing dates: the commit date comes from the local clock of whoever committed (revised on 2026-12-13, v0.1.2).
+- **Consequences:** the marker is self-declared. That is acceptable in a one-owner factory, and the history stays auditable on the PR.
 
-### F-ADR-03: Orquestração no Orca, disparada pelo dono até o nível 1
-- **Contexto:** o Orca roda no PC e não reage a eventos do GitHub. Ele tem orquestração (tasks, dispatch, ask/reply) e automações por cron e evento.
-- **Decisão:** níveis 0–1 com disparo manual. O nível 2 usa uma sessão coordenadora no Orca com `orchestration task-create/dispatch`. Automações do Orca só depois de estáveis.
-- **Consequências:** a fábrica só anda com o PC ligado (aceito, FNF6).
+### F-ADR-03: Orchestration in Orca, triggered by the owner up to level 1
+- **Context:** Orca runs on the PC and does not react to GitHub events. It has orchestration (tasks, dispatch, ask/reply) and automations by cron and event.
+- **Decision:** levels 0–1 with manual triggering. Level 2 uses a coordinating session in Orca with `orchestration task-create/dispatch`. Orca automations only once they are stable.
+- **Consequences:** the factory only moves with the PC on (accepted, FNF6).
 
-### F-ADR-04: Limite de PR medido por script próprio com exclusões explícitas
-- **Decisão:** `pr_size.py` com uma lista de exclusões versionada. Teto de 400 linhas.
-- **Consequências:** uma migração grande ou uma fixture grande precisam de tarefa própria, com exclusão justificada. Código de terceiros vendorizado (ex.: o script oficial de um widget) entra por um glob extra do produto, restrito a um diretório literal; o produto prova que o arquivo não foi alterado (por exemplo, com o SHA-256 conferido num teste).
+### F-ADR-04: PR limit measured by our own script with explicit exclusions
+- **Decision:** `pr_size.py` with a versioned exclusion list. Cap of 400 lines.
+- **Consequences:** a large migration or a large fixture needs its own task, with a justified exclusion. Vendored third-party code (e.g. a widget's official script) goes in through an extra product glob, restricted to a literal directory; the product proves the file was not modified (for example, with the SHA-256 checked in a test).
 
-### F-ADR-05: Deploy canário com rollback por revisão do Cloud Run
-- **Decisão:** revisão nova sem tráfego, smoke test e depois a troca de tráfego. Migrações só no padrão *expand/contract*.
-- **Consequências:** o rollback é instantâneo (a revisão anterior continua lá). Uma migração destrutiva exige duas tarefas em deploys separados.
+### F-ADR-05: Canary deploy with rollback by Cloud Run revision
+- **Decision:** new revision without traffic, smoke test and then the traffic switch. Migrations only in the *expand/contract* pattern.
+- **Consequences:** rollback is instant (the previous revision is still there). A destructive migration requires two tasks in separate deploys.
 
-### F-ADR-06: Escolha do revisor substituto por dados
-- **Decisão:** quando o mês do Codex acabar, escolher entre Claude em sessão nova com outro modelo e Copilot CLI (se coberto por assinatura existente), pela taxa de "pego pelo revisor" do LEARNINGS. Na falta de dados, usar Claude com outro modelo.
-- **Consequências:** a decisão fica registrada e reversível. O OpenCode com modelo grátis fica como segunda opinião opcional.
+### F-ADR-06: Substitute reviewer chosen by data
+- **Decision:** when the Codex month ends, choose between Claude in a new session with another model and Copilot CLI (if covered by an existing subscription), by the "caught by the reviewer" rate in LEARNINGS. Without data, use Claude with another model.
+- **Consequences:** the decision is recorded and reversible. OpenCode with a free model stays as an optional second opinion.
 
-### F-ADR-07: Fábrica em repositório próprio, consumida por versão fixa
-- **Contexto:** a fábrica serve a mais de um produto (`app-financas` agora; `linkedin-job-agent` e `roadmap-site` depois). Os ciclos de vida de processo e produto são diferentes, e o LEARNINGS só vale se for central.
-- **Opções:** tudo no repositório do produto; repositório próprio com workflows reutilizáveis; repositório próprio com composite actions + templates copiados.
-- **Decisão:** repositório `fabrica` próprio (privado no início, público desde 2026-12-18) com composite actions, um pacote `fabrica_tools` e templates. Os produtos fixam uma tag e copiam só o que precisa estar no repositório.
-- **Consequências:** atualizar a fábrica num produto = PR trocando a tag (e recopiando templates, se mudaram). Os produtos podem divergir de versão.
+### F-ADR-07: Factory in its own repository, consumed by pinned version
+- **Context:** the factory serves more than one product (`app-financas` now; `linkedin-job-agent` and `roadmap-site` later). Process and product have different life cycles, and LEARNINGS is only worth it if it is central.
+- **Options:** everything in the product repository; its own repository with reusable workflows; its own repository with composite actions + copied templates.
+- **Decision:** a separate `fabrica` repository (private at first, public since 2026-12-18) with composite actions, a `fabrica_tools` package and templates. Products pin a tag and copy only what has to be in the repository.
+- **Consequences:** updating the factory in a product = a PR changing the tag (and copying the templates again, if they changed). Products may be on different versions.
 
-### F-ADR-08: Bootstrap de infraestrutura pela sessão principal (exceção controlada)
-- **Contexto:** criar contas, projeto GCP, OAuth client, Supabase, Pluggy e Resend é um trabalho único, cheio de passos manuais, e o dono pediu para fazê-lo com a sessão principal (FF2-7).
-- **Decisão:** só a sessão principal, com aprovação de cada comando pelo dono. Valores de segredo são digitados pelo dono no próprio terminal (`gcloud secrets versions add ... --data-file=-`) e nunca passam pelo agente. Workers da fábrica não participam.
-- **Consequências:** é mais rápido que um runbook manual. O registro do que foi feito fica num `docs/bootstrap.md` do produto, para refazer depois.
+### F-ADR-08: Infrastructure bootstrap by the main session (controlled exception)
+- **Context:** creating accounts, the GCP project, the OAuth client, Supabase, Pluggy and Resend is one-off work, full of manual steps, and the owner asked to do it with the main session (FF2-7).
+- **Decision:** only the main session, with the owner approving each command. Secret values are typed by the owner in their own terminal (`gcloud secrets versions add ... --data-file=-`) and never go through the agent. Factory workers do not take part.
+- **Consequences:** it is faster than a manual runbook. The record of what was done is in the product's `docs/bootstrap.md`, so it can be redone later.
 
-## Riscos
+## Risks
 
-| # | Risco | Mitigação | Dono |
+| # | Risk | Mitigation | Owner |
 |---|---|---|---|
-| FRK1 | O revisor carimba sem ler (concordância falsa) | O dono audita 1 em 5 PRs aprovados mesmo no nível 2. Erro pego pelo dono conta como falha do revisor | Dono |
-| FRK2 | O agente lê um segredo por engano | Não há segredos no disco do repositório, há permissões negadas e os valores só existem no Secret Manager | Dono |
-| FRK3 | O loop queima a janela da assinatura | G6 (máx. 3 ciclos) + pausa em 80% | Coordenador |
-| FRK4 | Tarefas vagas geram retrabalho | FM4 acima de 3 ciclos médios → reespecificar as tarefas no main | Dono |
-| FRK6 | Produto e fábrica divergem de versão (templates copiados ficam velhos) | `.fabrica/version` + cabeçalho de versão nos arquivos copiados; `fabrica_tools` ganha um `check-templates` quando houver 2º produto | Dono |
-| FRK7 | Com dono delegado, o coordenador força PRs para destravar a fila | Sem merge sem `REVIEW: APPROVED` e `merge-check`; 4º ciclo só por reespecificação; cada decisão registrada antes de executar; auditoria de 1 em 5 pelo dono; discordância desliga a delegação | Dono |
-| FRK5 | A cota de CI acaba | Cache de pip/uv, testes de isolamento só quando `db/` ou `migrations/` mudam (paths filter), e monitorar | Fábrica |
+| FRK1 | The reviewer rubber-stamps without reading (false agreement) | The owner audits 1 in 5 approved PRs even at level 2. An error caught by the owner counts as a reviewer failure | Owner |
+| FRK2 | The agent reads a secret by mistake | There are no secrets on the repository's disk, there are denied permissions and the values only exist in Secret Manager | Owner |
+| FRK3 | The loop burns the subscription window | G6 (max. 3 cycles) + pause at 80% | Coordinator |
+| FRK4 | Vague tasks cause rework | FM4 above 3 cycles on average → respecify the tasks on main | Owner |
+| FRK6 | Product and factory drift apart in version (copied templates get old) | `.fabrica/version` + a version header in the copied files; `fabrica_tools` gains a `check-templates` when there is a 2nd product | Owner |
+| FRK7 | With a delegated owner, the coordinator pushes PRs through to unblock the queue | No merge without `REVIEW: APPROVED` and `merge-check`; 4th cycle only through respecification; every decision recorded before it is carried out; audit of 1 in 5 by the owner; a disagreement turns off the delegation | Owner |
+| FRK5 | The CI quota runs out | pip/uv cache, isolation tests only when `db/` or `migrations/` change (paths filter), and monitoring | Factory |

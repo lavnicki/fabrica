@@ -17,7 +17,8 @@ Severity = Literal["blocker", "major", "minor"]
 Status = Literal["APPROVED", "CHANGES_REQUESTED"]
 
 HEADER = (
-    "| Data | Projeto | Task | Tier | Builder | Reviewer | Achado | Severidade | Pego por | Ação |"
+    "| Date | Project | Task | Tier | Builder | Reviewer "
+    "| Finding | Severity | Caught by | Action |"
 )
 SEPARATOR = "|---|---|---|---|---|---|---|---|---|---|"
 

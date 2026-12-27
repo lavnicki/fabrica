@@ -1,17 +1,17 @@
-# Executores por papel e tier
+# Executors by role and tier
 
-Esta é a **única** tabela a mudar quando um executor sai. Trocar o executor de um papel = editar só esta tabela (FR5).
+This is the **only** table to change when an executor leaves. Replacing the executor of a role = editing only this table (FR5).
 
-| Papel | Executor | `light` | `standard` | `strong` |
+| Role | Executor | `light` | `standard` | `strong` |
 |---|---|---|---|---|
-| Construtor | Claude Code | Haiku 5.5 | Sonnet 5.5 | Opus 5.5 |
-| Revisor (mês do Codex) | Codex CLI | modelo padrão do Codex | idem | idem, esforço alto |
-| Revisor (depois) | Claude Code, **sessão nova**, modelo ≠ construtor | Sonnet 5.5 | Opus 5.5 | Opus 5.5 (construtor fica no Sonnet) |
-| Alternativa avaliada | GitHub Copilot CLI (instalado no Orca) | — | — | — |
+| Builder | Claude Code | Haiku 5.5 | Sonnet 5.5 | Opus 5.5 |
+| Reviewer (Codex month) | Codex CLI | Codex default model | same | same, high effort |
+| Reviewer (afterwards) | Claude Code, **new session**, model ≠ builder | Sonnet 5.5 | Opus 5.5 | Opus 5.5 (the builder stays on Sonnet) |
+| Alternative evaluated | GitHub Copilot CLI (installed in Orca) | — | — | — |
 
-## Regras
+## Rules
 
-- O revisor nunca usa a mesma sessão do construtor nem herda o contexto dele.
-- Tarefa `strong` é construída pela sessão principal (o dono acompanha).
-- Tarefa que falha duas vezes sobe um tier (FR11).
-- Trocar o executor de um papel = editar só esta tabela (FR5).
+- The reviewer never uses the builder's session and never inherits its context.
+- A `strong` task is built by the main session (the owner follows along).
+- A task that fails twice moves up one tier (FR11).
+- Replacing the executor of a role = editing only this table (FR5).

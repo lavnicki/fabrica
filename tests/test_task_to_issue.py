@@ -21,7 +21,7 @@ def real_tasks() -> str:
 def test_parse_f_t1_do_arquivo_real(real_tasks: str) -> None:
     task = parse_task(real_tasks, "F-T1")
     assert task.id == "F-T1"
-    assert task.title == "Esqueleto do repositório `fabrica`"
+    assert task.title == "Skeleton of the `fabrica` repository"
     assert task.tier == "light"
     assert task.covers == ["FR5", "F-ADR-07"]
     assert task.body.startswith("- [x] **F-T1 ")
@@ -33,7 +33,7 @@ def test_parse_f_t1_do_arquivo_real(real_tasks: str) -> None:
 def test_parse_f_t5_do_arquivo_real(real_tasks: str) -> None:
     task = parse_task(real_tasks, "F-T5")
     assert task.id == "F-T5"
-    assert task.title == "Gate de tamanho de PR (G4)"
+    assert task.title == "PR size gate (G4)"
     assert task.tier == "standard"
     assert task.covers == ["FR7 G4", "F-ADR-04"]
     assert task.body.startswith("- [x] **F-T5 ")

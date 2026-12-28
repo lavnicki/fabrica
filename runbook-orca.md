@@ -75,7 +75,7 @@ Note: the Codex account is managed by Orca, which uses its own `CODEX_HOME` (`%A
 
 ### D. Pin the factory version
 
-`<product>/.fabrica/version` holds the factory tag in use (e.g. `v0.2.2`). Before **each** task, confirm the factory folder is at that tag:
+`<product>/.fabrica/version` holds the factory tag in use (e.g. `v0.2.3`). Before **each** task, confirm the factory folder is at that tag:
 
 ```bash
 cat "$PROD/.fabrica/version"

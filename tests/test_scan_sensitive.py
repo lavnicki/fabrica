@@ -193,6 +193,7 @@ def test_removing_one_entry_does_not_create_a_match_for_another() -> None:
 def test_overlapping_entries_are_removed_and_the_rest_is_scanned() -> None:
     assert kinds(f"a b c {CPF}", {"a b", "b c"}) == ["cpf"]
     assert kinds(f"a {CPF} b", {f"a {CPF}", f"{CPF} b"}) == []
+    assert kinds(f"{CPF} / {CPF} / {CPF}", {f"{CPF} / {CPF}"}) == []  # the same entry, twice
 
 
 def test_allowed_address_is_exact() -> None:

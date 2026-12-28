@@ -98,13 +98,13 @@ def _without_allowed(line: str, allowlist: set[str]) -> str:
     """The line without the allowed strings; a space in their place keeps the neighbors apart.
 
     Every entry is looked up in the original line, so removing one never creates a match for
-    another. An entry glued to another letter or digit is part of a longer value and stays.
+    another; the lookahead also finds occurrences that overlap. An entry glued to another letter or digit is part of a longer value and stays.
     """
     spans = sorted(
-        match.span()
+        match.span(1)
         for entry in allowlist
         if entry in line
-        for match in re.finditer(rf"(?<![^\W_]){re.escape(entry)}(?![^\W_])", line)
+        for match in re.finditer(rf"(?<![^\W_])(?=({re.escape(entry)})(?![^\W_]))", line)
     )
     kept: list[str] = []
     end = 0

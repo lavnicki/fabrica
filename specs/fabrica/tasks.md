@@ -54,7 +54,7 @@
 - [x] **F-T4 Sensitive data scanner (G2) + factory CI** — covers [FR7 G2] — tier: standard — (depends on F-T1) — [parallel with F-T2, F-T3]
   - files: create `src/fabrica_tools/scan_sensitive.py`, `tests/test_scan_sensitive.py`, `actions/scan-sensitive/action.yml`, `.github/workflows/ci.yml`
   - inputs/outputs:
-    - Pure function `scan(files: dict[str, str], allowlist: set[str]) -> list[Finding]`, with `Finding(path, line, kind)` and `kind ∈ {"cpf","cnpj","card","email"}`. Patterns: CPF `\d{3}\.\d{3}\.\d{3}-\d{2}`; CNPJ `\d{2}\.\d{3}\.\d{3}/\d{4}-\d{2}`; card = 13–19 digits (with optional spaces or hyphens) that pass Luhn; e-mail outside `@example.com`/`@example.org`. A line containing an allowlist string is ignored.
+    - Pure function `scan(files: dict[str, str], allowlist: set[str]) -> list[Finding]`, with `Finding(path, line, kind)` and `kind ∈ {"cpf","cnpj","card","email"}`. Patterns: CPF `\d{3}\.\d{3}\.\d{3}-\d{2}`; CNPJ `\d{2}\.\d{3}\.\d{3}/\d{4}-\d{2}`; card = 13–19 digits (with optional spaces or hyphens) that pass Luhn; e-mail outside `@example.com`/`@example.org`. An allowlist string is ignored, but not the rest of its line (F-T25).
     - CLI `fabrica scan-sensitive [--allowlist PATH]`: reads `git ls-files` from the current directory, ignores binaries, prints `path:line kind` and exits with 1 if there are findings.
     - `actions/scan-sensitive/action.yml` (composite): `actions/setup-python@v5` (3.12) → `pip install "${{ github.action_path }}/../.."` → `fabrica scan-sensitive --allowlist ${{ inputs.allowlist }}` (optional input, default `config/sensitive_allowlist.txt`, ignored if it does not exist).
     - The factory's `.github/workflows/ci.yml`: `push` on `main` and `pull_request`; Python 3.12; `pip install -e ".[dev]"`; `python scripts/check.py`; `pip-audit --skip-editable`; and the scanner itself over the factory.
@@ -203,8 +203,15 @@
   - do not touch: the CPF, CNPJ and card rules; `config/sensitive_allowlist.txt`
   - done when: a line of 300 thousand characters without `@` (letters, repeated `a.` and `9-`) and one with a real e-mail at the end are scanned in under 3 s each, with the same result; e-mails at the start, after `-`, in parentheses, right after an allowed one and those from `example.com`/`example.org` stay as before; on short lines, the domains found are equal to the old regex's; `fabrica scan-sensitive` passes on the repository itself without changing the allowlist — test: `pytest tests/test_scan_sensitive.py -q && python scripts/check.py`
 
+- [x] **F-T25 `scan-sensitive`: the allowlist covers only the listed string (#29)** — covers [FR7 (G2)] — tier: standard — (depends on F-T24)
+  - Reason: a line with an allowed string was skipped whole, so a second e-mail on it, or an address whose domain only starts with the allowed one (`exemplo.test.invalid`), passed G2.
+  - files: edit `src/fabrica_tools/scan_sensitive.py`, `tests/test_scan_sensitive.py`, `config/sensitive_allowlist.txt` (only the comment) and `specs/fabrica/tasks.md` (only this entry, F-T4's rule and the count by tier)
+  - inputs/outputs: an entry with `@` is compared with each e-mail found, never with the line: `@domain` allows any address in that exact domain (no subdomain, same letter case) and `local@domain` allows that address. Any other entry is removed from the line, when not glued to a letter or digit, before looking for CPF, CNPJ and card. What is left of the line is always scanned.
+  - do not touch: the detection rules; the allowlist entries
+  - done when: the tests cover the two cases of #29, a subdomain, another letter case, two addresses in both orders, an exact address, another kind of data next to an allowed e-mail, a second CPF next to an allowed one and allowed digits inside a longer number; `fabrica scan-sensitive` passes on this repository and on `app-financas` with the current allowlists — test: `pytest tests/test_scan_sensitive.py -q && python scripts/check.py`
+
 ## Count by tier
 - light: 2 (F-T1, F-T10)
-- standard: 9 (F-T2, F-T4, F-T5, F-T6, F-T7, F-T8, F-T11, F-T22, F-T24)
+- standard: 10 (F-T2, F-T4, F-T5, F-T6, F-T7, F-T8, F-T11, F-T22, F-T24, F-T25)
 - strong: 4 (F-T3, F-T20, F-T21, F-T17)
 - human: 1 (F-T9)

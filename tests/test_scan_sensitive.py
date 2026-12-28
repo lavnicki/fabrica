@@ -8,7 +8,7 @@ import pytest
 from fabrica_tools.cli import main
 from fabrica_tools.scan_sensitive import (
     Finding,
-    _email_domains,
+    _emails,
     load_allowlist,
     luhn_valid,
     run_cli,
@@ -95,7 +95,9 @@ def test_example_emails_allowed(email: str) -> None:
     assert kinds(email) == []
 
 
-@pytest.mark.parametrize("email", ["a@notexample.com", "a@example.com.br", "a@example.net"])
+@pytest.mark.parametrize(
+    "email", [f"a{AT}notexample.com", f"a{AT}example.com.br", f"a{AT}example.net"]
+)
 def test_lookalike_domains_flagged(email: str) -> None:
     assert kinds(email) == ["email"]
 
@@ -133,7 +135,7 @@ def test_email_starts_at_run_boundary(line: str, flagged: bool) -> None:
 )
 def test_email_domains_match_direct_regex(line: str) -> None:
     direct = re.compile(r"[A-Za-z0-9._%+-]+@([A-Za-z0-9.-]+\.[A-Za-z]{2,})")
-    assert list(_email_domains(line)) == [m.group(1) for m in direct.finditer(line)]
+    assert list(_emails(line)) == [(m.group(), m.group(1)) for m in direct.finditer(line)]
 
 
 @pytest.mark.parametrize(("unit", "times"), [("A", 300_000), ("a.", 150_000), ("9-", 150_000)])
@@ -155,10 +157,48 @@ def test_email_mix_flags_only_real_one() -> None:
     assert kinds(f"a@example.com e {EMAIL}") == ["email"]
 
 
-def test_allowlist_suppresses_line() -> None:
-    text = f"{CPF} ok\n{CPF} outro"
-    assert kinds(text, {"ok"}) == ["cpf"]
-    assert scan({"a.txt": text}, {"ok"}) == [Finding("a.txt", 2, "cpf")]
+OTHER_CPF = "987.654.321" + "-00"
+
+
+def test_allowlist_covers_only_the_listed_string() -> None:
+    text = f"{CPF} ok\n{CPF} e {OTHER_CPF}"
+    assert scan({"a.txt": text}, {CPF}) == [Finding("a.txt", 2, "cpf")]
+    assert kinds(f"{CPF} ok", {"ok"}) == ["cpf"]  # a word next to the value does not free it
+
+
+@pytest.mark.parametrize(
+    ("address", "flagged"),
+    [
+        ("teste{AT}exemplo.test", False),
+        ("teste{AT}exemplo.test.invalid", True),
+        ("teste{AT}sub.exemplo.test", True),
+        ("teste{AT}Exemplo.test", True),  # another letter case is another entry
+        ("teste{AT}exemplo.test e fulano{AT}empresa.com", True),
+        ("fulano{AT}empresa.com e teste{AT}exemplo.test", True),
+        ("um{AT}exemplo.test, dois{AT}exemplo.test", False),
+    ],
+)
+def test_allowed_domain_is_exact_and_the_rest_of_the_line_is_scanned(
+    address: str, flagged: bool
+) -> None:
+    line = address.format(AT=AT)
+    assert kinds(line, {f"{AT}exemplo.test"}) == (["email"] if flagged else [])
+
+
+def test_allowed_address_is_exact() -> None:
+    allowed = {f"joao{AT}empresa.com"}
+    assert kinds(f"joao{AT}empresa.com", allowed) == []
+    assert kinds(f"ana.joao{AT}empresa.com", allowed) == ["email"]
+    assert kinds(f"joao{AT}empresa.com.br", allowed) == ["email"]
+
+
+def test_allowed_domain_does_not_free_other_kinds() -> None:
+    assert kinds(f"a{AT}exemplo.test {CPF}", {f"{AT}exemplo.test"}) == ["cpf"]
+
+
+def test_allowed_digits_inside_a_longer_number_stay() -> None:
+    longer = make_luhn("4111111111111111", 19)
+    assert kinds(longer, {"4111111111111111"}) == ["card"]
 
 
 def test_multiple_kinds_on_one_line_reported_once_each() -> None:

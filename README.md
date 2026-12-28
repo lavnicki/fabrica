@@ -95,7 +95,7 @@ The product pins a factory tag in `.fabrica/version` and keeps only a thin layer
 3. Create the labels and register the repository in Orca ("Before anything else", in the runbook).
 4. Start at level 0.
 
-Current version: `v0.2.2`. `app-financas` itself is a complete example.
+Current version: `v0.2.3`. `app-financas` itself is a complete example.
 
 ## Development
 

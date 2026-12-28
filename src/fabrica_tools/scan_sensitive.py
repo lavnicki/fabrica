@@ -60,15 +60,16 @@ def _email_is_real(domain: str) -> bool:
     )
 
 
-def _email_domains(line: str) -> Iterator[str]:
-    """Os domínios que `[A-Za-z0-9._%+-]+@([A-Za-z0-9.-]+\\.[A-Za-z]{2,})` acharia com `finditer`.
+def _emails(line: str) -> Iterator[tuple[str, str]]:
+    """(address, domain) of each e-mail in the line.
 
-    A regex direta recomeça em cada posição de uma sequência sem `@` e relê a sequência
-    inteira: tempo quadrático numa linha longa (ex.: um sourcemap base64 de 600 mil
-    caracteres, F-T23). Aqui cada `@` é visitado uma vez: a parte local é a sequência de
-    caracteres permitidos logo antes dele, cortada no fim do achado anterior (o `finditer`
-    retoma ali: um endereço colado ao fim de outro permitido também é achado), e o domínio
-    casa a partir do `@`.
+    The same ones `[A-Za-z0-9._%+-]+@([A-Za-z0-9.-]+\\.[A-Za-z]{2,})` would find with `finditer`.
+
+    The direct regex restarts at each position of a sequence without `@` and rereads the whole
+    sequence: quadratic time on a long line (e.g. a base64 sourcemap of 600 thousand characters,
+    F-T23). Here each `@` is visited once: the local part is the sequence of allowed characters
+    right before it, cut at the end of the previous finding (`finditer` resumes there, so an
+    address glued to the end of an allowed one is also found), and the domain matches from the `@`.
     """
     resume = 0
     at = line.find("@")
@@ -78,38 +79,64 @@ def _email_domains(line: str) -> Iterator[str]:
             start -= 1
         domain = _EMAIL_DOMAIN.match(line, at + 1) if start < at else None
         if domain is not None:
-            yield domain.group()
+            yield line[start : domain.end()], domain.group()
             resume = domain.end()
             at = line.find("@", resume)
         else:
             at = line.find("@", at + 1)
 
 
-def _has_real_email(line: str) -> bool:
-    return any(_email_is_real(domain) for domain in _email_domains(line))
+def _has_real_email(line: str, allowlist: set[str]) -> bool:
+    """An `@domain` entry only covers that exact domain; one with a local part, that address."""
+    return any(
+        _email_is_real(domain) and address not in allowlist and f"@{domain}" not in allowlist
+        for address, domain in _emails(line)
+    )
 
 
-def _kinds_in_line(line: str) -> list[Kind]:
+def _without_allowed(line: str, allowlist: set[str]) -> str:
+    """The line without the allowed strings; a space in their place keeps the neighbors apart.
+
+    Every entry is looked up in the original line, so removing one never creates a match for
+    another; the lookahead also finds occurrences that overlap. An entry glued to another letter
+    or digit is part of a longer value and stays.
+    """
+    spans = sorted(
+        match.span(1)
+        for entry in allowlist
+        if entry in line
+        for match in re.finditer(rf"(?<![^\W_])(?=({re.escape(entry)})(?![^\W_]))", line)
+    )
+    kept: list[str] = []
+    end = 0
+    for start, stop in spans:
+        if start >= end:
+            kept.append(line[end:start])
+        end = max(end, stop)
+    return " ".join([*kept, line[end:]])
+
+
+def _kinds_in_line(line: str, allowlist: set[str]) -> list[Kind]:
     kinds: list[Kind] = []
+    has_email = _has_real_email(line, allowlist)
+    line = _without_allowed(line, {e for e in allowlist if "@" not in e})
     if _CPF.search(line):
         kinds.append("cpf")
     if _CNPJ.search(line):
         kinds.append("cnpj")
     if _has_card(line):
         kinds.append("card")
-    if _has_real_email(line):
+    if has_email:
         kinds.append("email")
     return kinds
 
 
 def scan(files: dict[str, str], allowlist: set[str]) -> list[Finding]:
-    """Procura dados sensíveis; linhas que contenham uma string da allowlist são ignoradas."""
+    """Looks for sensitive data; only the allowlist string is ignored, not the rest of the line."""
     findings: list[Finding] = []
     for path, content in files.items():
         for number, line in enumerate(content.splitlines(), start=1):
-            if any(entry in line for entry in allowlist):
-                continue
-            findings.extend(Finding(path, number, kind) for kind in _kinds_in_line(line))
+            findings.extend(Finding(path, number, kind) for kind in _kinds_in_line(line, allowlist))
     return sorted(findings, key=lambda f: (f.path, f.line, f.kind))
 
 

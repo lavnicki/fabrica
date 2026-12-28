@@ -1,6 +1,7 @@
 # Allowlist do scanner de dados sensíveis (G2).
-# Cada linha abaixo é uma string FICTÍCIA usada apenas em testes; linhas de arquivo que
-# a contenham são ignoradas pelo scanner. Linhas vazias e iniciadas por # são ignoradas.
+# Each line below is a FICTITIOUS string used only in tests. The scanner ignores only the string
+# itself, not the rest of the line; `@domain` allows that exact domain. Empty lines and those
+# starting with # are ignored.
 123.456.789-09
 12.345.678/0001-95
 4111 1111 1111 1111

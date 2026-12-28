@@ -185,6 +185,16 @@ def test_allowed_domain_is_exact_and_the_rest_of_the_line_is_scanned(
     assert kinds(line, {f"{AT}exemplo.test"}) == (["email"] if flagged else [])
 
 
+def test_removing_one_entry_does_not_create_a_match_for_another() -> None:
+    filler = "x" * 30
+    assert kinds(f"{CPF}({filler})", {filler, f"{CPF}( )"}) == ["cpf"]
+
+
+def test_overlapping_entries_are_removed_and_the_rest_is_scanned() -> None:
+    assert kinds(f"a b c {CPF}", {"a b", "b c"}) == ["cpf"]
+    assert kinds(f"a {CPF} b", {f"a {CPF}", f"{CPF} b"}) == []
+
+
 def test_allowed_address_is_exact() -> None:
     allowed = {f"joao{AT}empresa.com"}
     assert kinds(f"joao{AT}empresa.com", allowed) == []

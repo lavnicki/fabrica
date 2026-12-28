@@ -61,16 +61,15 @@ def _email_is_real(domain: str) -> bool:
 
 
 def _emails(line: str) -> Iterator[tuple[str, str]]:
-    """(endereço, domínio) de cada e-mail da linha.
+    """(address, domain) of each e-mail in the line.
 
-    São os que `[A-Za-z0-9._%+-]+@([A-Za-z0-9.-]+\\.[A-Za-z]{2,})` acharia com `finditer`.
+    The same ones `[A-Za-z0-9._%+-]+@([A-Za-z0-9.-]+\\.[A-Za-z]{2,})` would find with `finditer`.
 
-    A regex direta recomeça em cada posição de uma sequência sem `@` e relê a sequência
-    inteira: tempo quadrático numa linha longa (ex.: um sourcemap base64 de 600 mil
-    caracteres, F-T23). Aqui cada `@` é visitado uma vez: a parte local é a sequência de
-    caracteres permitidos logo antes dele, cortada no fim do achado anterior (o `finditer`
-    retoma ali: um endereço colado ao fim de outro permitido também é achado), e o domínio
-    casa a partir do `@`.
+    The direct regex restarts at each position of a sequence without `@` and rereads the whole
+    sequence: quadratic time on a long line (e.g. a base64 sourcemap of 600 thousand characters,
+    F-T23). Here each `@` is visited once: the local part is the sequence of allowed characters
+    right before it, cut at the end of the previous finding (`finditer` resumes there, so an
+    address glued to the end of an allowed one is also found), and the domain matches from the `@`.
     """
     resume = 0
     at = line.find("@")
@@ -98,12 +97,22 @@ def _has_real_email(line: str, allowlist: set[str]) -> bool:
 def _without_allowed(line: str, allowlist: set[str]) -> str:
     """The line without the allowed strings; a space in their place keeps the neighbors apart.
 
-    An entry glued to another letter or digit is part of a longer value and stays in the line.
+    Every entry is looked up in the original line, so removing one never creates a match for
+    another. An entry glued to another letter or digit is part of a longer value and stays.
     """
-    for entry in sorted(allowlist, key=lambda e: (-len(e), e)):
-        if entry in line:
-            line = re.sub(rf"(?<![^\W_]){re.escape(entry)}(?![^\W_])", " ", line)
-    return line
+    spans = sorted(
+        match.span()
+        for entry in allowlist
+        if entry in line
+        for match in re.finditer(rf"(?<![^\W_]){re.escape(entry)}(?![^\W_])", line)
+    )
+    kept: list[str] = []
+    end = 0
+    for start, stop in spans:
+        if start >= end:
+            kept.append(line[end:start])
+        end = max(end, stop)
+    return " ".join([*kept, line[end:]])
 
 
 def _kinds_in_line(line: str, allowlist: set[str]) -> list[Kind]:
@@ -122,7 +131,7 @@ def _kinds_in_line(line: str, allowlist: set[str]) -> list[Kind]:
 
 
 def scan(files: dict[str, str], allowlist: set[str]) -> list[Finding]:
-    """Procura dados sensíveis; só a string da allowlist é ignorada, não o resto da linha."""
+    """Looks for sensitive data; only the allowlist string is ignored, not the rest of the line."""
     findings: list[Finding] = []
     for path, content in files.items():
         for number, line in enumerate(content.splitlines(), start=1):
